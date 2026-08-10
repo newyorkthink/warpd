@@ -11,6 +11,7 @@ static int grid_height;
 static screen_t scr;
 
 #define GRID_HISTORY_MAX 64
+#define GRID_LABEL_MAX 64
 
 struct grid_state {
 	int mx;
@@ -60,6 +61,60 @@ static int grid_history_pop(int *mx, int *my)
 	return 1;
 }
 
+static size_t make_grid_labels(struct hint labels[GRID_LABEL_MAX],
+			       int x, int y, int w, int h, int nc, int nr)
+{
+	char keys[64];
+	char *key;
+	size_t n = 0;
+	int sw, sh;
+	int cell_w, cell_h;
+	int label_w, label_h;
+
+	if (nc <= 0 || nr <= 0)
+		return 0;
+
+	platform->screen_get_dimensions(scr, &sw, &sh);
+	(void)sw;
+
+	cell_w = w / nc;
+	cell_h = h / nr;
+	label_h = (sh * config_get_int("hint_size")) / 1000;
+	if (label_h < 28)
+		label_h = 28;
+	if (label_h > cell_h / 3)
+		label_h = cell_h / 3;
+	if (label_h < 10)
+		return 0;
+
+	label_w = label_h * 2;
+	if (label_w > cell_w / 2)
+		label_w = cell_w / 2;
+	if (label_w < label_h)
+		label_w = label_h;
+
+	snprintf(keys, sizeof keys, "%s", config_get("grid_keys"));
+
+	for (key = strtok(keys, " ");
+	     key && n < GRID_LABEL_MAX && n < (size_t)(nc * nr);
+	     key = strtok(NULL, " ")) {
+		int row = (int)n / nc;
+		int col = (int)n % nc;
+		int cx = x + ((2 * col + 1) * w) / (2 * nc);
+		int cy = y + ((2 * row + 1) * h) / (2 * nr);
+
+		memset(&labels[n], 0, sizeof labels[n]);
+		labels[n].x = cx - label_w / 2;
+		labels[n].y = cy - label_h / 2;
+		labels[n].w = label_w;
+		labels[n].h = label_h;
+		snprintf(labels[n].label, sizeof labels[n].label, "%s", key);
+		n++;
+	}
+
+	return n;
+}
+
 static void draw_grid(screen_t scr,
 		      const char *color, int sz,
 		      int nc, int nr,
@@ -96,6 +151,8 @@ static void redraw(int mx, int my, int force)
 	const int gh = grid_height;
 	const int gw = grid_width;
 
+	struct hint labels[GRID_LABEL_MAX];
+	size_t nr_labels;
 	static int omx, omy;
 
 	/* Avoid unnecessary redraws. */
@@ -123,6 +180,11 @@ static void redraw(int mx, int my, int force)
 			x+gw/2-cursz/2, y+gh/2-cursz/2,
 			cursz, cursz,
 			config_get("cursor_color"));
+
+	/* Show the actual configured selection key in the center of each cell. */
+	nr_labels = make_grid_labels(labels, x, y, gw, gh, nc, nr);
+	if (nr_labels)
+		platform->hint_draw(scr, labels, nr_labels);
 
 	platform->commit();
 }
