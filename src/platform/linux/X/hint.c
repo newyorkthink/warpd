@@ -11,6 +11,18 @@ static const char *font_family;
 static const char *fgcolor;
 static const char *bgcolor;
 
+extern int grid_label_overlay_active;
+
+static void set_hint_opacity(Window win, uint8_t opacity)
+{
+	Atom atom = XInternAtom(dpy, "_NET_WM_WINDOW_OPACITY", False);
+	unsigned int value =
+	    (unsigned int)(((double)opacity / 255) * (double)0xffffffff);
+
+	XChangeProperty(dpy, win, atom, XA_CARDINAL, 32, PropModeReplace,
+			(unsigned char *)&value, 1L);
+}
+
 static XftColor parse_xft_color(const char *s)
 {
 	uint8_t r, g, b, a;
@@ -150,6 +162,20 @@ void x_hint_draw(struct screen *scr, struct hint *hints, size_t n)
 {
 	Window win = scr->hintwin;
 	Pixmap buf = scr->buf;
+	uint8_t r, g, b, base_opacity;
+	uint8_t opacity;
+
+	hex_to_rgba(bgcolor, &r, &g, &b, &base_opacity);
+	opacity = grid_label_overlay_active
+	    ? (uint8_t)(((unsigned int)base_opacity * 170) / 255)
+	    : base_opacity;
+
+	/*
+	 * Grid key labels are intentionally lighter than normal hints. Every regular
+	 * Hint/Smart Hint draw restores the configured background opacity.
+	 */
+	set_hint_opacity(scr->hintwin, opacity);
+	set_hint_opacity(scr->cached_hintwin, opacity);
 
 	XMoveWindow(dpy, scr->hintwin, -1E6, -1E6);
 	XMoveWindow(dpy, scr->cached_hintwin, -1E6, -1E6);

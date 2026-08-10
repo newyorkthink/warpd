@@ -10,6 +10,9 @@ static int grid_width;
 static int grid_height;
 static screen_t scr;
 
+/* X11 hint renderer reads this only while Grid selection labels are drawn. */
+int grid_label_overlay_active;
+
 #define GRID_HISTORY_MAX 64
 #define GRID_LABEL_MAX 64
 
@@ -75,21 +78,24 @@ static size_t make_grid_labels(struct hint labels[GRID_LABEL_MAX],
 		return 0;
 
 	platform->screen_get_dimensions(scr, &sw, &sh);
-	(void)sw;
 
 	cell_w = w / nc;
 	cell_h = h / nr;
+
+	/*
+	 * Keep labels proportional to the current grid. Once cells are already
+	 * small enough for precise positioning, stop drawing labels entirely.
+	 */
+	if (cell_w < sw / 16 || cell_h < sh / 12)
+		return 0;
+
 	label_h = (sh * config_get_int("hint_size")) / 1000;
-	if (label_h < 28)
-		label_h = 28;
-	if (label_h > cell_h / 3)
-		label_h = cell_h / 3;
+	if (label_h > cell_h / 10)
+		label_h = cell_h / 10;
 	if (label_h < 10)
 		return 0;
 
-	label_w = label_h * 2;
-	if (label_w > cell_w / 2)
-		label_w = cell_w / 2;
+	label_w = (label_h * 3) / 2;
 	if (label_w < label_h)
 		label_w = label_h;
 
@@ -183,8 +189,11 @@ static void redraw(int mx, int my, int force)
 
 	/* Show the actual configured selection key in the center of each cell. */
 	nr_labels = make_grid_labels(labels, x, y, gw, gh, nc, nr);
-	if (nr_labels)
+	if (nr_labels) {
+		grid_label_overlay_active = 1;
 		platform->hint_draw(scr, labels, nr_labels);
+		grid_label_overlay_active = 0;
+	}
 
 	platform->commit();
 }
