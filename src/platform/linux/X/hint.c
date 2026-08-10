@@ -99,60 +99,6 @@ static int draw_text(Drawable drw, int x, int y, int w, int h,
 	return 0;
 }
 
-static XFontStruct *get_grid_font(int height)
-{
-	static XFontStruct *font_large;
-	static XFontStruct *font_medium;
-	static XFontStruct *font_fixed;
-
-	if (!font_fixed)
-		font_fixed = XLoadQueryFont(dpy, "fixed");
-
-	if (height >= 18) {
-		if (!font_large)
-			font_large = XLoadQueryFont(dpy, "10x20");
-		return font_large ? font_large : font_fixed;
-	}
-
-	if (height >= 14) {
-		if (!font_medium)
-			font_medium = XLoadQueryFont(dpy, "9x15bold");
-		return font_medium ? font_medium : font_fixed;
-	}
-
-	return font_fixed;
-}
-
-static void draw_grid_text(Drawable mask, GC mask_gc,
-			   Drawable buf, GC text_gc,
-			   int x, int y, int w, int h, const char *s)
-{
-	XFontStruct *font = get_grid_font(h);
-	int text_width;
-	int font_height;
-	int tx;
-	int ty;
-
-	if (!font)
-		return;
-
-	text_width = XTextWidth(font, s, strlen(s));
-	font_height = font->ascent + font->descent;
-	tx = x + (w - text_width) / 2;
-	ty = y + (h - font_height) / 2 + font->ascent;
-
-	XSetFont(dpy, mask_gc, font->fid);
-	XSetFont(dpy, text_gc, font->fid);
-
-	/*
-	 * Draw the exact same monochrome glyph into the 1-bit Shape mask and the
-	 * visible color buffer. The window therefore exposes only glyph pixels: the
-	 * label background is fully transparent while the character stays opaque.
-	 */
-	XDrawString(dpy, mask, mask_gc, tx, ty, s, strlen(s));
-	XDrawString(dpy, buf, text_gc, tx, ty, s, strlen(s));
-}
-
 static void draw_rounded_rectangle(Drawable drw, GC gc, unsigned int x,
 				   unsigned int y, unsigned int w,
 				   unsigned int h, unsigned int r)
@@ -174,7 +120,6 @@ static void draw_rounded_rectangle(Drawable drw, GC gc, unsigned int x,
 void do_hint_draw(struct screen *scr, Window win, struct hint *hints, size_t n, Pixmap buf)
 {
 	size_t i = 0;
-	GC text_gc = NULL;
 
 	Pixmap mask = XCreatePixmap(dpy, win, scr->w, scr->h, 1);
 	GC gc = XCreateGC(dpy, mask, 0, NULL);
@@ -191,27 +136,36 @@ void do_hint_draw(struct screen *scr, Window win, struct hint *hints, size_t n, 
 
 	XFillRectangle(dpy, buf, mgc, 0, 0, scr->w, scr->h);
 
-	if (grid_label_overlay_active) {
-		text_gc = XCreateGC(dpy, buf,
-				    GCForeground | GCFillStyle,
-				    &(XGCValues){
-				    .foreground = parse_xcolor(fgcolor, NULL),
-				    .fill_style = FillSolid,
-				    });
-	}
-
 	for (i = 0; i < n; i++) {
 		struct hint *h = &hints[i];
+		struct hint grid_hint;
+		struct hint *draw_hint = h;
 
+		/*
+		 * Grid labels keep the existing relative sizing from grid.c, but draw
+		 * slightly larger than ordinary hint boxes so a single key remains easy
+		 * to read on both light and dark application backgrounds.
+		 */
 		if (grid_label_overlay_active) {
-			draw_grid_text(mask, gc, buf, text_gc,
-				       h->x, h->y, h->w, h->h, h->label);
-		} else {
-			draw_rounded_rectangle(mask, gc, h->x, h->y, h->w, h->h,
-					       border_radius);
-			draw_text(buf, h->x, h->y,
-				  h->w, h->h, font_family, h->label);
+			int enlarged_w = (h->w * 4) / 3;
+			int enlarged_h = (h->h * 4) / 3;
+
+			grid_hint = *h;
+			grid_hint.x -= (enlarged_w - h->w) / 2;
+			grid_hint.y -= (enlarged_h - h->h) / 2;
+			grid_hint.w = enlarged_w;
+			grid_hint.h = enlarged_h;
+			draw_hint = &grid_hint;
 		}
+
+		draw_rounded_rectangle(mask, gc,
+				       draw_hint->x, draw_hint->y,
+				       draw_hint->w, draw_hint->h,
+				       border_radius);
+
+		draw_text(buf, draw_hint->x, draw_hint->y,
+			  draw_hint->w, draw_hint->h,
+			  font_family, draw_hint->label);
 	}
 
 	/* Expensive for large masks. */
@@ -224,8 +178,6 @@ void do_hint_draw(struct screen *scr, Window win, struct hint *hints, size_t n, 
 	XFreePixmap(dpy, mask);
 	XFreeGC(dpy, gc);
 	XFreeGC(dpy, mgc);
-	if (text_gc)
-		XFreeGC(dpy, text_gc);
 }
 
 void x_hint_draw(struct screen *scr, struct hint *hints, size_t n)
@@ -236,12 +188,17 @@ void x_hint_draw(struct screen *scr, struct hint *hints, size_t n)
 	uint8_t opacity;
 
 	hex_to_rgba(bgcolor, &r, &g, &b, &base_opacity);
-	opacity = grid_label_overlay_active ? 255 : base_opacity;
 
 	/*
-	 * Grid labels are text-only shapes, so their visible glyphs stay fully
-	 * opaque. Regular Hint/Smart Hint windows keep the configured opacity.
+	 * Grid labels use the proven normal hint renderer. Limit only their window
+	 * opacity to 200/255 (~78%) so the background remains translucent while the
+	 * key is still readable. Ordinary Hint/Smart Hint keeps its configured
+	 * opacity unchanged.
 	 */
+	opacity = base_opacity;
+	if (grid_label_overlay_active && opacity > 200)
+		opacity = 200;
+
 	set_hint_opacity(scr->hintwin, opacity);
 	set_hint_opacity(scr->cached_hintwin, opacity);
 
