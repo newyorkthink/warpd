@@ -6,15 +6,21 @@
 
 #include "warpd.h"
 
+#define GRID_HISTORY_MAX 64
+#define GRID_LABEL_MAX 64
+
+/* Runtime Grid geometry. */
 static int grid_width;
 static int grid_height;
 static screen_t scr;
 
-/* X11 hint renderer reads this only while Grid selection labels are drawn. */
+/*
+ * Set only while Grid selection labels are rendered. The X11 hint renderer
+ * uses this flag to apply the Grid-specific translucent label presentation.
+ */
 int grid_label_overlay_active;
 
-#define GRID_HISTORY_MAX 64
-#define GRID_LABEL_MAX 64
+/* Selection history ------------------------------------------------------- */
 
 struct grid_state {
 	int mx;
@@ -63,6 +69,8 @@ static int grid_history_pop(int *mx, int *my)
 
 	return 1;
 }
+
+/* Grid key labels --------------------------------------------------------- */
 
 static size_t make_grid_labels(struct hint labels[GRID_LABEL_MAX],
 			       int x, int y, int w, int h, int nc, int nr)
@@ -124,6 +132,8 @@ static size_t make_grid_labels(struct hint labels[GRID_LABEL_MAX],
 
 	return n;
 }
+
+/* Grid drawing ------------------------------------------------------------ */
 
 static void draw_grid(screen_t scr,
 		      const char *color, int sz,
@@ -201,6 +211,8 @@ static void redraw(int mx, int my, int force)
 
 	platform->commit();
 }
+
+/* Main Grid mode ---------------------------------------------------------- */
 
 /* Returns the terminating input event. */
 struct input_event *grid_mode()
