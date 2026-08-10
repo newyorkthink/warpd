@@ -73,31 +73,35 @@ static size_t make_grid_labels(struct hint labels[GRID_LABEL_MAX],
 	int sw, sh;
 	int cell_w, cell_h;
 	int label_w, label_h;
+	int drawn_w, drawn_h;
 
 	if (nc <= 0 || nr <= 0)
 		return 0;
 
 	platform->screen_get_dimensions(scr, &sw, &sh);
+	(void)sw;
 
 	cell_w = w / nc;
 	cell_h = h / nr;
 
 	/*
-	 * Keep labels proportional to the current grid. Once cells are already
-	 * small enough for precise positioning, stop drawing labels entirely.
+	 * Keep the Grid key label at one fixed readable size. Do not scale the
+	 * label/font down as the Grid shrinks. Hide it only when the current cell
+	 * can no longer contain the complete rendered label with a small margin.
 	 */
-	if (cell_w < sw / 16 || cell_h < sh / 12)
-		return 0;
-
 	label_h = (sh * config_get_int("hint_size")) / 1000;
-	if (label_h > cell_h / 10)
-		label_h = cell_h / 10;
 	if (label_h < 10)
 		return 0;
 
 	label_w = (label_h * 3) / 2;
 	if (label_w < label_h)
 		label_w = label_h;
+
+	/* Grid labels are enlarged by 4/3 in the X11 hint renderer. */
+	drawn_w = (label_w * 4) / 3;
+	drawn_h = (label_h * 4) / 3;
+	if (cell_w < drawn_w + 8 || cell_h < drawn_h + 8)
+		return 0;
 
 	snprintf(keys, sizeof keys, "%s", config_get("grid_keys"));
 
