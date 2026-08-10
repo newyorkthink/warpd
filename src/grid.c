@@ -10,6 +10,56 @@ static int grid_width;
 static int grid_height;
 static screen_t scr;
 
+#define GRID_HISTORY_MAX 64
+
+struct grid_state {
+	int mx;
+	int my;
+	int width;
+	int height;
+};
+
+static struct grid_state grid_history[GRID_HISTORY_MAX];
+static size_t grid_history_len;
+
+static void grid_history_reset(void)
+{
+	grid_history_len = 0;
+}
+
+static void grid_history_push(int mx, int my)
+{
+	struct grid_state *state;
+
+	if (grid_history_len == GRID_HISTORY_MAX) {
+		memmove(&grid_history[0], &grid_history[1],
+			sizeof grid_history[0] * (GRID_HISTORY_MAX - 1));
+		grid_history_len--;
+	}
+
+	state = &grid_history[grid_history_len++];
+	state->mx = mx;
+	state->my = my;
+	state->width = grid_width;
+	state->height = grid_height;
+}
+
+static int grid_history_pop(int *mx, int *my)
+{
+	struct grid_state *state;
+
+	if (!grid_history_len)
+		return 0;
+
+	state = &grid_history[--grid_history_len];
+	*mx = state->mx;
+	*my = state->my;
+	grid_width = state->width;
+	grid_height = state->height;
+
+	return 1;
+}
+
 static void draw_grid(screen_t scr,
 		      const char *color, int sz,
 		      int nc, int nr,
@@ -92,6 +142,7 @@ struct input_event *grid_mode()
 
 	platform->mouse_get_position(&scr, NULL, NULL);
 	platform->screen_get_dimensions(scr, &grid_width, &grid_height);
+	grid_history_reset();
 
 	mx = grid_width / 2;
 	my = grid_height / 2;
@@ -108,6 +159,7 @@ struct input_event *grid_mode()
 		"grid_cut_right",
 		"grid_cut_left",
 		"grid_keys",
+		"hint_undo",
 
 		"buttons",
 		"oneshot_buttons",
@@ -136,6 +188,8 @@ struct input_event *grid_mode()
 			continue;
 
 		if ((idx = config_input_match(ev, "grid_keys")) && idx <= nc * nr) {
+			grid_history_push(mx, my);
+
 			my = (my - grid_height / 2) + (grid_height / nr) * ((idx-1) / nc);
 			mx = (mx - grid_width / 2) + (grid_width / nc) * ((idx-1) % nc);
 
@@ -148,7 +202,16 @@ struct input_event *grid_mode()
 			redraw(mx, my, 0);
 		}
 
+		if (config_input_match(ev, "hint_undo")) {
+			if (grid_history_pop(&mx, &my)) {
+				platform->mouse_move(scr, mx, my);
+				redraw(mx, my, 1);
+			}
+			continue;
+		}
+
 		if (config_input_match(ev, "grid_cut_up")) {
+			grid_history_push(mx, my);
 			my -= grid_height/4;
 			grid_height /= 2;
 
@@ -157,6 +220,7 @@ struct input_event *grid_mode()
 		}
 
 		if (config_input_match(ev, "grid_cut_down")) {
+			grid_history_push(mx, my);
 			my += grid_height/4;
 			grid_height /= 2;
 
@@ -165,6 +229,7 @@ struct input_event *grid_mode()
 		}
 
 		if (config_input_match(ev, "grid_cut_left")) {
+			grid_history_push(mx, my);
 			mx -= grid_width/4;
 			grid_width /= 2;
 
@@ -173,6 +238,7 @@ struct input_event *grid_mode()
 		}
 
 		if (config_input_match(ev, "grid_cut_right")) {
+			grid_history_push(mx, my);
 			mx += grid_width/4;
 			grid_width /= 2;
 
