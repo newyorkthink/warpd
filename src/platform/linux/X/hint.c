@@ -99,6 +99,31 @@ static int draw_text(Drawable drw, int x, int y, int w, int h,
 	return 0;
 }
 
+static void draw_text_mask(XftDraw *draw, int x, int y, int w, int h,
+			   const char *fontname, const char *s)
+{
+	XftFont *font;
+	XftColor col;
+	XGlyphInfo e;
+	int font_height;
+
+	font = get_font(fontname, h - 3);
+	memset(&col, 0, sizeof col);
+	col.pixel = 1;
+	col.color.red = 0xffff;
+	col.color.green = 0xffff;
+	col.color.blue = 0xffff;
+	col.color.alpha = 0xffff;
+
+	XftTextExtentsUtf8(dpy, font, (FcChar8 *)s, strlen(s), &e);
+	font_height = font->ascent + font->descent;
+
+	x += (w - e.width) / 2;
+	y += (h-font_height) / 2 + font->ascent;
+
+	XftDrawStringUtf8(draw, &col, font, x, y, (FcChar8 *)s, strlen(s));
+}
+
 static void draw_rounded_rectangle(Drawable drw, GC gc, unsigned int x,
 				   unsigned int y, unsigned int w,
 				   unsigned int h, unsigned int r)
@@ -120,6 +145,7 @@ static void draw_rounded_rectangle(Drawable drw, GC gc, unsigned int x,
 void do_hint_draw(struct screen *scr, Window win, struct hint *hints, size_t n, Pixmap buf)
 {
 	size_t i = 0;
+	XftDraw *maskdraw = NULL;
 
 	Pixmap mask = XCreatePixmap(dpy, win, scr->w, scr->h, 1);
 	GC gc = XCreateGC(dpy, mask, 0, NULL);
@@ -136,15 +162,31 @@ void do_hint_draw(struct screen *scr, Window win, struct hint *hints, size_t n, 
 
 	XFillRectangle(dpy, buf, mgc, 0, 0, scr->w, scr->h);
 
+	if (grid_label_overlay_active)
+		maskdraw = XftDrawCreateBitmap(dpy, mask);
+
 	for (i = 0; i < n; i++) {
 		struct hint *h = &hints[i];
 
-		draw_rounded_rectangle(mask, gc, h->x, h->y, h->w, h->h,
-				       border_radius);
+		if (grid_label_overlay_active) {
+			/*
+			 * Grid labels use the glyph itself as the X11 Shape mask. This
+			 * makes the label background fully transparent without reducing
+			 * the opacity of the visible character.
+			 */
+			draw_text_mask(maskdraw, h->x, h->y,
+				       h->w, h->h, font_family, h->label);
+		} else {
+			draw_rounded_rectangle(mask, gc, h->x, h->y, h->w, h->h,
+					       border_radius);
+		}
 
 		draw_text(buf, h->x, h->y,
 			  h->w, h->h, font_family, h->label);
 	}
+
+	if (maskdraw)
+		XftDrawDestroy(maskdraw);
 
 	/* Expensive for large masks. */
 	XShapeCombineMask(dpy, win, ShapeBounding, 0, 0, mask, ShapeSet);
@@ -166,13 +208,11 @@ void x_hint_draw(struct screen *scr, struct hint *hints, size_t n)
 	uint8_t opacity;
 
 	hex_to_rgba(bgcolor, &r, &g, &b, &base_opacity);
-	opacity = grid_label_overlay_active
-	    ? (uint8_t)(((unsigned int)base_opacity * 170) / 255)
-	    : base_opacity;
+	opacity = grid_label_overlay_active ? 255 : base_opacity;
 
 	/*
-	 * Grid key labels are intentionally lighter than normal hints. Every regular
-	 * Hint/Smart Hint draw restores the configured background opacity.
+	 * Grid labels are text-only shapes, so their visible glyphs stay fully
+	 * opaque. Regular Hint/Smart Hint windows keep the configured opacity.
 	 */
 	set_hint_opacity(scr->hintwin, opacity);
 	set_hint_opacity(scr->cached_hintwin, opacity);
