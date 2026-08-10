@@ -99,29 +99,58 @@ static int draw_text(Drawable drw, int x, int y, int w, int h,
 	return 0;
 }
 
-static void draw_text_mask(XftDraw *draw, int x, int y, int w, int h,
-			   const char *fontname, const char *s)
+static XFontStruct *get_grid_font(int height)
 {
-	XftFont *font;
-	XftColor col;
-	XGlyphInfo e;
+	static XFontStruct *font_large;
+	static XFontStruct *font_medium;
+	static XFontStruct *font_fixed;
+
+	if (!font_fixed)
+		font_fixed = XLoadQueryFont(dpy, "fixed");
+
+	if (height >= 18) {
+		if (!font_large)
+			font_large = XLoadQueryFont(dpy, "10x20");
+		return font_large ? font_large : font_fixed;
+	}
+
+	if (height >= 14) {
+		if (!font_medium)
+			font_medium = XLoadQueryFont(dpy, "9x15bold");
+		return font_medium ? font_medium : font_fixed;
+	}
+
+	return font_fixed;
+}
+
+static void draw_grid_text(Drawable mask, GC mask_gc,
+			   Drawable buf, GC text_gc,
+			   int x, int y, int w, int h, const char *s)
+{
+	XFontStruct *font = get_grid_font(h);
+	int text_width;
 	int font_height;
+	int tx;
+	int ty;
 
-	font = get_font(fontname, h - 3);
-	memset(&col, 0, sizeof col);
-	col.pixel = 1;
-	col.color.red = 0xffff;
-	col.color.green = 0xffff;
-	col.color.blue = 0xffff;
-	col.color.alpha = 0xffff;
+	if (!font)
+		return;
 
-	XftTextExtentsUtf8(dpy, font, (FcChar8 *)s, strlen(s), &e);
+	text_width = XTextWidth(font, s, strlen(s));
 	font_height = font->ascent + font->descent;
+	tx = x + (w - text_width) / 2;
+	ty = y + (h - font_height) / 2 + font->ascent;
 
-	x += (w - e.width) / 2;
-	y += (h-font_height) / 2 + font->ascent;
+	XSetFont(dpy, mask_gc, font->fid);
+	XSetFont(dpy, text_gc, font->fid);
 
-	XftDrawStringUtf8(draw, &col, font, x, y, (FcChar8 *)s, strlen(s));
+	/*
+	 * Draw the exact same monochrome glyph into the 1-bit Shape mask and the
+	 * visible color buffer. The window therefore exposes only glyph pixels: the
+	 * label background is fully transparent while the character stays opaque.
+	 */
+	XDrawString(dpy, mask, mask_gc, tx, ty, s, strlen(s));
+	XDrawString(dpy, buf, text_gc, tx, ty, s, strlen(s));
 }
 
 static void draw_rounded_rectangle(Drawable drw, GC gc, unsigned int x,
@@ -145,7 +174,7 @@ static void draw_rounded_rectangle(Drawable drw, GC gc, unsigned int x,
 void do_hint_draw(struct screen *scr, Window win, struct hint *hints, size_t n, Pixmap buf)
 {
 	size_t i = 0;
-	XftDraw *maskdraw = NULL;
+	GC text_gc = NULL;
 
 	Pixmap mask = XCreatePixmap(dpy, win, scr->w, scr->h, 1);
 	GC gc = XCreateGC(dpy, mask, 0, NULL);
@@ -162,31 +191,28 @@ void do_hint_draw(struct screen *scr, Window win, struct hint *hints, size_t n, 
 
 	XFillRectangle(dpy, buf, mgc, 0, 0, scr->w, scr->h);
 
-	if (grid_label_overlay_active)
-		maskdraw = XftDrawCreateBitmap(dpy, mask);
+	if (grid_label_overlay_active) {
+		text_gc = XCreateGC(dpy, buf,
+				    GCForeground | GCFillStyle,
+				    &(XGCValues){
+				    .foreground = parse_xcolor(fgcolor, NULL),
+				    .fill_style = FillSolid,
+				    });
+	}
 
 	for (i = 0; i < n; i++) {
 		struct hint *h = &hints[i];
 
 		if (grid_label_overlay_active) {
-			/*
-			 * Grid labels use the glyph itself as the X11 Shape mask. This
-			 * makes the label background fully transparent without reducing
-			 * the opacity of the visible character.
-			 */
-			draw_text_mask(maskdraw, h->x, h->y,
-				       h->w, h->h, font_family, h->label);
+			draw_grid_text(mask, gc, buf, text_gc,
+				       h->x, h->y, h->w, h->h, h->label);
 		} else {
 			draw_rounded_rectangle(mask, gc, h->x, h->y, h->w, h->h,
 					       border_radius);
+			draw_text(buf, h->x, h->y,
+				  h->w, h->h, font_family, h->label);
 		}
-
-		draw_text(buf, h->x, h->y,
-			  h->w, h->h, font_family, h->label);
 	}
-
-	if (maskdraw)
-		XftDrawDestroy(maskdraw);
 
 	/* Expensive for large masks. */
 	XShapeCombineMask(dpy, win, ShapeBounding, 0, 0, mask, ShapeSet);
@@ -198,6 +224,8 @@ void do_hint_draw(struct screen *scr, Window win, struct hint *hints, size_t n, 
 	XFreePixmap(dpy, mask);
 	XFreeGC(dpy, gc);
 	XFreeGC(dpy, mgc);
+	if (text_gc)
+		XFreeGC(dpy, text_gc);
 }
 
 void x_hint_draw(struct screen *scr, struct hint *hints, size_t n)
