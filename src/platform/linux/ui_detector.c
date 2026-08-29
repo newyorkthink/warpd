@@ -206,6 +206,14 @@ struct ui_detection_result *linux_detect_ui_elements(void)
 	return detector_orchestrator_run(strategies, 2, "Linux");
 }
 
+struct ui_detection_result *linux_detect_scrollable_elements(void)
+{
+	/* Scroll Hint is intentionally AT-SPI-only: OpenCV cannot determine
+	 * whether a visual rectangle is actually scrollable. */
+	atspi_ensure_global_accessibility();
+	return atspi_x11_detect_scrollable_elements();
+}
+
 void linux_free_ui_elements(struct ui_detection_result *result)
 {
 	if (!result)

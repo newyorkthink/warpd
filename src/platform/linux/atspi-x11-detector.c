@@ -710,6 +710,124 @@ static char *copy_glib_text(gchar *text, const char *fallback)
 	return copy;
 }
 
+static gboolean role_scrollable_container(const gchar *role)
+{
+	static const gchar *roles[] = {
+		"scroll pane", "viewport", "document web", "document frame",
+		"list", "tree", "tree table", "table", "text", "terminal",
+		"directory pane", NULL,
+	};
+
+	if (!role)
+		return FALSE;
+	for (gint i = 0; roles[i]; i++)
+		if (g_ascii_strcasecmp(role, roles[i]) == 0)
+			return TRUE;
+	return FALSE;
+}
+
+static gboolean has_direct_scrollbar(AtspiAccessible *accessible)
+{
+	gint child_count = atspi_accessible_get_child_count(accessible, NULL);
+
+	for (gint i = 0; i < child_count; i++) {
+		AtspiAccessible *child =
+		    atspi_accessible_get_child_at_index(accessible, i, NULL);
+		gchar *role;
+		gboolean is_scrollbar;
+
+		if (!child)
+			continue;
+		role = atspi_accessible_get_role_name(child, NULL);
+		is_scrollbar = role &&
+		    g_ascii_strcasecmp(role, "scroll bar") == 0;
+		g_free(role);
+		g_object_unref(child);
+		if (is_scrollbar)
+			return TRUE;
+	}
+
+	return FALSE;
+}
+
+static void append_scroll_region(
+	AtspiAccessible *node,
+	const gchar *role,
+	CollectContext *context,
+	gint x, gint y, gint w, gint h)
+{
+	gchar *key = g_strdup_printf("%d:%d:%d:%d", x, y, w, h);
+
+	if (g_hash_table_contains(context->seen, key)) {
+		g_free(key);
+		return;
+	}
+
+	struct ui_element *element = calloc(1, sizeof(*element));
+	gchar *name = atspi_accessible_get_name(node, NULL);
+
+	if (!element) {
+		g_free(name);
+		g_free(key);
+		return;
+	}
+	if (!name || !*name) {
+		g_free(name);
+		name = atspi_accessible_get_description(node, NULL);
+	}
+
+	element->x = x;
+	element->y = y;
+	element->w = w;
+	element->h = h;
+	element->name = copy_glib_text(
+	    name, role ? role : "scrollable region");
+	element->role = strdup(role ? role : "scrollable region");
+	g_ptr_array_add(context->elements, element);
+	g_hash_table_add(context->seen, key);
+}
+
+static void collect_scroll_regions(
+	AtspiAccessible *node,
+	gint depth,
+	CollectContext *context)
+{
+	gint x, y, w, h;
+	gint child_count;
+	gchar *role;
+	gboolean visible;
+	gboolean scrollable;
+
+	if (!node || depth > context->max_depth ||
+	    (gint)context->elements->len >= context->max_elements)
+		return;
+
+	visible = element_visible(node);
+	accessible_rect(node, &x, &y, &w, &h);
+	role = atspi_accessible_get_role_name(node, NULL);
+	scrollable = role_scrollable_container(role) ||
+	             has_direct_scrollbar(node);
+
+	if (visible && scrollable &&
+	    w >= context->min_width && h >= context->min_height &&
+	    overlaps_window(context, x, y, w, h))
+		append_scroll_region(node, role, context, x, y, w, h);
+	g_free(role);
+
+	child_count = atspi_accessible_get_child_count(node, NULL);
+	for (gint i = 0; i < child_count; i++) {
+		AtspiAccessible *child;
+
+		if ((gint)context->elements->len >= context->max_elements)
+			break;
+		child = atspi_accessible_get_child_at_index(node, i, NULL);
+		if (child) {
+			collect_scroll_regions(child, depth + 1, context);
+			g_object_unref(child);
+		}
+	}
+}
+
 static void collect_elements(
     AtspiAccessible *node,
     gint depth,
@@ -860,6 +978,91 @@ struct ui_detection_result *atspi_x11_detect_ui_elements(void)
 	return result;
 }
 
+struct ui_detection_result *atspi_x11_detect_scrollable_elements(void)
+{
+	struct ui_detection_result *result = calloc(1, sizeof(*result));
+	AtspiAccessible *window;
+	CollectContext context;
+
+	if (!result)
+		return NULL;
+	atspi_init();
+	window = match_atspi_window();
+	if (!window) {
+		result->error = -1;
+		snprintf(
+		    result->error_msg, sizeof(result->error_msg),
+		    "No identity-matched AT-SPI window for the X11 active window");
+		return result;
+	}
+
+	memset(&context, 0, sizeof(context));
+	context.elements = g_ptr_array_new();
+	context.seen = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+	context.max_depth = MAX(config_get_int("ui_max_depth"), 12);
+	context.max_elements = MIN(
+	    MAX(config_get_int("scroll_hint_max_regions"), 1),
+	    MAX_UI_ELEMENTS);
+	context.min_width = MAX(config_get_int("scroll_hint_min_width"), 1);
+	context.min_height = MAX(config_get_int("scroll_hint_min_height"), 1);
+	accessible_rect(
+	    window,
+	    &context.win_x, &context.win_y,
+	    &context.win_w, &context.win_h);
+	collect_scroll_regions(window, 0, &context);
+
+	/* Some applications expose only the top-level accessible window. Keeping
+	 * that window as a single fallback still provides reliable focused-window
+	 * scrolling without pretending OpenCV can identify scrollability. */
+	if (context.elements->len == 0 &&
+	    context.win_w > 0 && context.win_h > 0) {
+		gchar *role = atspi_accessible_get_role_name(window, NULL);
+		append_scroll_region(
+		    window, role, &context,
+		    context.win_x, context.win_y,
+		    context.win_w, context.win_h);
+		g_free(role);
+	}
+	g_object_unref(window);
+
+	if (context.elements->len == 0) {
+		result->error = -2;
+		snprintf(
+		    result->error_msg, sizeof(result->error_msg),
+		    "Matched AT-SPI window exposed no usable scroll region");
+		g_hash_table_destroy(context.seen);
+		g_ptr_array_free(context.elements, TRUE);
+		return result;
+	}
+
+	result->elements = calloc(context.elements->len, sizeof(*result->elements));
+	if (!result->elements) {
+		result->error = -3;
+		snprintf(result->error_msg, sizeof(result->error_msg),
+		         "Memory allocation failed");
+		for (guint i = 0; i < context.elements->len; i++)
+			free_element(g_ptr_array_index(context.elements, i));
+		g_hash_table_destroy(context.seen);
+		g_ptr_array_free(context.elements, TRUE);
+		return result;
+	}
+
+	for (guint i = 0; i < context.elements->len; i++) {
+		struct ui_element *element = g_ptr_array_index(context.elements, i);
+		result->elements[i] = *element;
+		free(element);
+	}
+	result->count = context.elements->len;
+	result->error = 0;
+	fprintf(
+	    stderr,
+	    "AT-SPI: collected %zu scrollable regions from matched window\n",
+	    result->count);
+	g_hash_table_destroy(context.seen);
+	g_ptr_array_free(context.elements, TRUE);
+	return result;
+}
+
 #else
 
 int atspi_x11_is_available(void)
@@ -868,6 +1071,18 @@ int atspi_x11_is_available(void)
 }
 
 struct ui_detection_result *atspi_x11_detect_ui_elements(void)
+{
+	struct ui_detection_result *result = calloc(1, sizeof(*result));
+
+	if (result) {
+		result->error = -1;
+		snprintf(result->error_msg, sizeof(result->error_msg),
+		         "X11 is not available");
+	}
+	return result;
+}
+
+struct ui_detection_result *atspi_x11_detect_scrollable_elements(void)
 {
 	struct ui_detection_result *result = calloc(1, sizeof(*result));
 

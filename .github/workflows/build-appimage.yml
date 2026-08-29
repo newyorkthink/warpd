@@ -5,14 +5,6 @@ on:
   push:
     branches:
       - master
-    paths:
-      - .github/workflows/build-appimage.yml
-      - Makefile
-      - mk/**
-      - src/**
-      - files/**
-      - install.sh
-      - CHANGELOG.md
 
 permissions:
   contents: write
@@ -36,6 +28,7 @@ jobs:
         run: |
           set -euo pipefail
           test -f src/platform/linux/atspi-x11-detector.c
+          test -f src/scroll_hint.c
           test ! -e src/platform/linux/atspi-x11-detector-v2.c
           test ! -e src/platform/linux/atspi-x11-detector-v3.c
           grep -Eq '^VERSION=[0-9]+\.[0-9]+\.[0-9]+$' Makefile
@@ -100,6 +93,7 @@ jobs:
             build-essential \
             g++ \
             pkg-config \
+            scdoc \
             wget \
             file \
             patchelf \
@@ -157,6 +151,7 @@ jobs:
         run: |
           set -euo pipefail
           make clean || true
+          make man
           make -j"$(nproc)" OPENCV_ENABLE=1 DISABLE_WAYLAND=1 VERSION="$VERSION"
 
           warpd_bin="$(find bin -maxdepth 1 -type f -name "warpd-${VERSION}" -print -quit)"
@@ -426,6 +421,7 @@ jobs:
           Stable Linux/X11 x86_64 release.
 
           Highlights:
+          - Scroll Hint selects an AT-SPI scrollable region and preserves the original pointer position while scrolling it with h/j/k/l.
           - AT-SPI-first Smart Hint detection with strict X11 active-window matching.
           - Automatic OpenCV fallback for incomplete or unavailable accessibility trees.
           - Root-only browser accessibility results are rejected instead of creating a full-window hint.

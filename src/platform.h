@@ -134,6 +134,13 @@ struct platform {
 	 *          NULL if detection not supported on this platform
 	 */
 	struct ui_detection_result *(*detect_ui_elements)();
+
+	/*
+	 * Detect scrollable regions in the active window. Unlike Smart Hint,
+	 * this intentionally returns containers such as document views, lists,
+	 * trees and scroll panes instead of clickable controls.
+	 */
+	struct ui_detection_result *(*detect_scrollable_elements)();
 	
 	/*
 	 * Insert text mode - shows dialog, allows editing, and pastes result

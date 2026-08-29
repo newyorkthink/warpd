@@ -17,6 +17,7 @@ static struct {
 	{ "hint_activation_key", "A-M-x", "Activates hint mode.", OPT_KEY },
 	{ "hint2_activation_key", "A-M-X", "Activate two pass hint mode.", OPT_KEY },
 	{ "smart_hint_activation_key", "A-M-f", "Activate smart hint mode (element-based detection).", OPT_KEY },
+	{ "scroll_hint_activation_key", "A-M-r", "Activate scroll hint mode (scrollable-region detection).", OPT_KEY },
 	{ "smart_hint_mode", "numeric", "Smart hint label mode: 'numeric' (Vimium-style with fuzzy text filter) or 'alphabet' (classic label matching).", OPT_STRING },
 	{ "grid_activation_key", "A-M-g", "Activates grid mode and allows for further manipulation of the pointer using the mapped keys.", OPT_KEY },
 	{ "history_activation_key", "A-M-h", "Activate history mode.", OPT_KEY },
@@ -49,6 +50,7 @@ static struct {
 	{ "grid", "g", "Activate (g)rid mode while in normal mode.", OPT_KEY },
 	{ "screen", "s", "Activate (s)creen selection while in normal mode.", OPT_KEY },
 	{ "smart_hint", "f", "Activate smart hint mode while in normal mode.", OPT_KEY },
+	{ "scroll_hint", "w", "Activate scroll hint mode while in normal mode.", OPT_KEY },
 
 	{ "left", "h", "Move the cursor left in normal mode.", OPT_KEY },
 	{ "down", "j", "Move the cursor down in normal mode.", OPT_KEY },
@@ -106,6 +108,13 @@ static struct {
 	{ "grid_border_color", "#ffffff", "The color of the grid border.", OPT_STRING },
 
 	{ "smart_hint_select", "enter space", "Select highlighted hint in numeric mode.", OPT_KEY },
+	{ "scroll_hint_up", "k", "Scroll the selected region up.", OPT_KEY },
+	{ "scroll_hint_down", "j", "Scroll the selected region down.", OPT_KEY },
+	{ "scroll_hint_left", "h", "Scroll the selected region left.", OPT_KEY },
+	{ "scroll_hint_right", "l", "Scroll the selected region right.", OPT_KEY },
+	{ "scroll_hint_max_regions", "64", "Maximum number of scrollable regions to collect.", OPT_INT },
+	{ "scroll_hint_min_width", "80", "Minimum scrollable-region width in pixels.", OPT_INT },
+	{ "scroll_hint_min_height", "60", "Minimum scrollable-region height in pixels.", OPT_INT },
 
 	/* OpenCV detection parameters (used as fallback for smart hint) */
 	{ "opencv_min_area", "100", "Minimum element area in pixels (OpenCV).", OPT_INT },

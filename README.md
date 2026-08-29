@@ -2,7 +2,7 @@
 
 [中文](#中文) | [English](#english)
 
-A keyboard-driven mouse control tool for Linux/X11 with Smart Hint detection, precise Grid navigation, text-selection editing and a stable x86_64 AppImage.
+A keyboard-driven mouse control tool for Linux/X11 with Smart Hint detection, scrollable-region targeting, precise Grid navigation, text-selection editing and a stable x86_64 AppImage.
 
 ---
 
@@ -15,6 +15,7 @@ A keyboard-driven mouse control tool for Linux/X11 with Smart Hint detection, pr
 当前主要增强包括：
 
 - **Smart Hint**：优先使用 AT-SPI 识别真实可交互控件，失败时自动回退到 OpenCV。
+- **Scroll Hint**：选择指定的可滚动区域，用键盘滚动后保持鼠标原位置不变。
 - **Grid / 精确定位**：2×2 区域递归定位、方向二分、固定字号按键提示和多级 `Backspace` 回退。
 - **文本选择与编辑**：支持拖拽选择、复制、粘贴和编辑选中文本。
 - **X11 输入与 Fcitx5 兼容**：改善中文输入和键盘抓取场景。
@@ -57,6 +58,7 @@ AppImage 面向 **Linux/X11 x86_64**，并打包 OpenCV、GTK3 编辑对话框�
 | Hint Mode | `Alt+Meta+x` | `warpd --hint` | 使用屏幕 Hint 快速跳转 |
 | Grid Mode | `Alt+Meta+g` | `warpd --grid` | 网格 / 二分精确定位 |
 | Smart Hint Mode | `Alt+Meta+f` | `warpd --smart-hint` | 自动识别真实 UI 控件并生成 Hint |
+| Scroll Hint Mode | `Alt+Meta+r` | `warpd --scroll-hint` | 选择并滚动指定区域，不改变鼠标最终位置 |
 | History Mode | — | `warpd --history` | 跳转到历史位置 |
 | Screen Mode | `Alt+Meta+s` | `warpd --screen` | 多显示器选择 |
 
@@ -65,6 +67,7 @@ AppImage 面向 **Linux/X11 x86_64**，并打包 OpenCV、GTK3 编辑对话框�
 - `g`：进入 Grid Mode
 - `x`：进入 Hint Mode
 - `f`：进入 Smart Hint Mode
+- `w`：进入 Scroll Hint Mode
 - `;`：进入 History Mode
 - `s`：进入 Screen Mode
 
@@ -112,6 +115,17 @@ Linux/X11 下自动执行以下检测链：
 
 OpenCV 候选数量和几何条件经过限制，避免整屏出现过多无意义标签。
 
+## Scroll Hint / 指定区域滚动
+
+Scroll Hint 面向同一窗口内存在多个滚动面板的场景，例如 Obsidian 的文件列表、正文和右侧目录：
+
+1. 按 `Alt+Meta+r`，或在 Normal Mode 中按 `w`。
+2. warpd 使用 AT-SPI 查找当前活动窗口中的 Scroll Pane、Document、List、Tree、Table 等可滚动区域。
+3. 存在多个区域时输入对应的 `A / B / C...` Hint；只有一个区域时自动选中。
+4. 使用 `j / k` 向下 / 向上滚动，使用 `h / l` 向左 / 向右滚动，按 `Esc` 返回 Normal Mode。
+
+滚动按键按下时，warpd 会在内部临时把滚轮事件送到目标区域；松开按键或退出后立即恢复进入该模式前的鼠标坐标。Scroll Hint 不使用 OpenCV 回退，因为仅凭视觉矩形无法可靠判断区域是否真正可滚动；应用未暴露具体滚动容器时，会退回到当前活动窗口这一单一区域。
+
 ## 文本选择与编辑
 
 在 Normal Mode 中：
@@ -147,7 +161,7 @@ warpd --list-options
 warpd --list-keys
 ```
 
-常用 Grid 配置项包括：
+常用 Grid 与 Scroll Hint 配置项包括：
 
 ```text
 grid_nr: 2
@@ -158,6 +172,12 @@ grid_cut_left: A
 grid_cut_down: S
 grid_cut_right: D
 hint_undo: backspace
+scroll_hint_activation_key: A-M-r
+scroll_hint: w
+scroll_hint_up: k
+scroll_hint_down: j
+scroll_hint_left: h
+scroll_hint_right: l
 ```
 
 ## 源码安装
@@ -209,9 +229,17 @@ warpd --smart-hint 2>&1 | tee /tmp/warpd-smart-hint.log
 - Wayland 受 compositor 安全模型限制，不包含在当前稳定 AppImage 目标中。
 - 多显示器热插拔仍受原 warpd 平台实现限制。
 
+## 后续计划（暂未实现）
+
+- OCR 文字查找并跳转，后续再评估中英文识别、性能和 AppImage 体积。
+- 稳定 Hint 标签，让同一控件尽量保持可记忆的固定标签。
+- 简化元素操作：复制 accessibility 暴露的元素文字、截取元素矩形区域。
+- 简单声明式 Workflow：串联按键、点击和 Hint 选择；暂不引入完整 JS 平台。
+
 ## 开发说明
 
 - Linux/X11 的生产 AT-SPI 匹配器位于 `src/platform/linux/atspi-x11-detector.c`。
+- Scroll Hint 的选择与滚动控制位于 `src/scroll_hint.c`。
 - Grid 的区域历史、二分定位和标签布局位于 `src/grid.c`。
 - X11 Hint / Grid 标签绘制位于 `src/platform/linux/X/hint.c`。
 - 配置默认值位于 `src/config.c`。
@@ -233,6 +261,7 @@ This repository is based on the original [warpd](https://github.com/rvaiya/warpd
 Main additions in this fork:
 
 - **Smart Hint**: detects real interactive controls through AT-SPI first and automatically falls back to OpenCV when needed.
+- **Scroll Hint**: selects a scrollable region and scrolls it from the keyboard without changing the pointer's final position.
 - **Grid / precision navigation**: recursive 2×2 selection, directional bisection, fixed-size key labels and multi-step `Backspace` undo.
 - **Text selection and editing**: drag selection, copy, paste and edit-selected-text workflow.
 - **X11 input and Fcitx5 compatibility**: improved keyboard-grab and Chinese input scenarios.
@@ -275,6 +304,7 @@ The keys below are built-in defaults and can be overridden by user configuration
 | Hint Mode | `Alt+Meta+x` | `warpd --hint` | Fast navigation with screen hints |
 | Grid Mode | `Alt+Meta+g` | `warpd --grid` | Grid / bisection precision targeting |
 | Smart Hint Mode | `Alt+Meta+f` | `warpd --smart-hint` | Detect real UI controls and generate hints |
+| Scroll Hint Mode | `Alt+Meta+r` | `warpd --scroll-hint` | Select and scroll one region while preserving the pointer position |
 | History Mode | — | `warpd --history` | Revisit recorded pointer targets |
 | Screen Mode | `Alt+Meta+s` | `warpd --screen` | Select a monitor in multi-screen setups |
 
@@ -283,6 +313,7 @@ From Normal Mode, the default sub-mode keys are:
 - `g`: Grid Mode
 - `x`: Hint Mode
 - `f`: Smart Hint Mode
+- `w`: Scroll Hint Mode
 - `;`: History Mode
 - `s`: Screen Mode
 
@@ -330,6 +361,17 @@ On Linux/X11 the detector automatically follows this chain:
 
 OpenCV candidates are capped and geometry-filtered to avoid flooding the screen with low-value labels.
 
+## Scroll Hint / targeted scrolling
+
+Scroll Hint is designed for windows with several independently scrollable panes, such as an Obsidian file list, document and outline:
+
+1. Press `Alt+Meta+r`, or press `w` from Normal Mode.
+2. warpd uses AT-SPI to find Scroll Pane, Document, List, Tree, Table and similar regions in the active window.
+3. When several regions exist, type the corresponding `A / B / C...` hint. A single region is selected automatically.
+4. Use `j / k` to scroll down / up, `h / l` to scroll left / right, and `Esc` to return to Normal Mode.
+
+While a scroll key is held, warpd temporarily routes wheel events through the selected region. Releasing the key or leaving the mode restores the pointer coordinates recorded on entry. Scroll Hint deliberately has no OpenCV fallback because a visual rectangle alone cannot safely establish scrollability; when an application exposes no specific scroll container, the active window is used as one fallback region.
+
 ## Text selection and editing
 
 From Normal Mode:
@@ -365,7 +407,7 @@ List valid key names:
 warpd --list-keys
 ```
 
-Common Grid options:
+Common Grid and Scroll Hint options:
 
 ```text
 grid_nr: 2
@@ -376,6 +418,12 @@ grid_cut_left: A
 grid_cut_down: S
 grid_cut_right: D
 hint_undo: backspace
+scroll_hint_activation_key: A-M-r
+scroll_hint: w
+scroll_hint_up: k
+scroll_hint_down: j
+scroll_hint_left: h
+scroll_hint_right: l
 ```
 
 ## Source installation
@@ -427,9 +475,17 @@ A normal run either reports successful AT-SPI detection or automatically switche
 - Wayland remains constrained by compositor security rules and is not part of the current stable AppImage target.
 - Multi-monitor hotplugging remains subject to the original warpd platform limitation.
 
+## Roadmap (not implemented yet)
+
+- OCR text search and jump, after evaluating multilingual accuracy, performance and AppImage size.
+- Stable Hint labels so the same control can retain a memorable label.
+- Lightweight element actions for copying accessibility text and capturing an element rectangle.
+- Simple declarative workflows chaining keys, clicks and Hint selection; no full JavaScript platform for now.
+
 ## Development notes
 
 - The production Linux/X11 AT-SPI matcher lives in `src/platform/linux/atspi-x11-detector.c`.
+- Scroll Hint selection and scrolling live in `src/scroll_hint.c`.
 - Grid history, bisection and label layout live in `src/grid.c`.
 - X11 Hint / Grid label rendering lives in `src/platform/linux/X/hint.c`.
 - Built-in configuration defaults live in `src/config.c`.

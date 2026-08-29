@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.3.17 - 2026-08-29
+
+### Scroll Hint
+
+- Added AT-SPI scrollable-region detection for Linux/X11.
+- Added `--scroll-hint`, global `Alt+Meta+r`, and Normal Mode `w` entry points.
+- Added `h/j/k/l` scrolling for the selected region while preserving the original pointer position.
+- Kept Scroll Hint AT-SPI-only because OpenCV cannot safely determine whether a visual region is scrollable.
+
+### Documentation and packaging
+
+- Documented future OCR search, stable labels, element actions and declarative workflows without adding their runtime dependencies yet.
+- Made the existing AppImage workflow run on every push to `master` and regenerate the man page before packaging.
+
 ## 2.3.0 - 2026-07-14
 
 ### Smart Hint

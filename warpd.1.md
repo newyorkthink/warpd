@@ -28,6 +28,8 @@ Mode Flags:
 
 	*--smart-hint*: Run warpd in smart hint mode (element-based detection).
 
+	*--scroll-hint*: Select an AT-SPI scrollable region and scroll it while preserving the original pointer position.
+
 	*--grid*: Run warpd in grid mode.
 
 	*--normal*: Run warpd in normal mode.
@@ -50,11 +52,11 @@ Mode Flags:
 
 # DESCRIPTION
 
-warpd has three main modes which can be used to manipulate the pointer. The
+warpd provides several complementary modes for manipulating the pointer. The
 primary mode is called 'normal mode' (A-M-c) and facilitates local pointer
-movement using vi-like bindings (_h_ _j_ _k_ _l_). The other two modes, *hint*
-and *grid* mode are used to effect larger movements across the screen and are
-expected to be used in combination with normal mode to achieve the desired end.
+movement using vi-like bindings (_h_ _j_ _k_ _l_). Hint, Smart Hint, Scroll
+Hint and Grid modes provide faster targeting or scrolling and are designed to
+be used in combination with Normal Mode.
 
 For example, the user might activate warpd in hint mode (_A-M-x_) to pinpoint
 the start of a text region before starting a drag operation (_v_) and
@@ -64,7 +66,7 @@ mode for a second time to warp the pointer to the desired region's terminal
 point.  
 
 In its simplest form, warpd can be used as a poor man's xdotool (--move/--click).
-Scrolling can be acheived by using _e_ and _y_ in normal mode. For a full list of
+Scrolling can be achieved by using _e_ and _r_ in normal mode. For a full list of
 bindings see _--list-options_.
 
 A description of each mode follows (see also _USAGE_NOTES_):
@@ -116,6 +118,22 @@ with hints.
 *Note:* Requires applications that support accessibility APIs for optimal
 performance. OpenCV fallback provides broader compatibility but may be less
 precise.
+
+## Scroll Hint Mode ('A-M-r' or simply 'w' within normal mode)
+
+This mode uses AT-SPI to find independently scrollable regions in the active
+Linux/X11 window. If several regions are available, labels (_A_, _B_, _C_, ...)
+are shown for selection. A single detected region is selected automatically.
+
+After selection, _j_ and _k_ scroll vertically and _h_ and _l_ scroll
+horizontally. The pointer is internally routed through the chosen region while
+a scroll key is held, then restored to the coordinates recorded when Scroll
+Hint started. Press _Esc_ to return to Normal Mode.
+
+Scroll Hint intentionally has no OpenCV fallback because a visual rectangle
+does not establish that a region accepts scrolling. If AT-SPI exposes no
+specific scroll container, the matched active window is used as a single
+fallback region.
 
 ## History Mode (';' within normal mode)
 
