@@ -117,7 +117,7 @@ static void print_usage()
 		"  --hint                      Start warpd in hint mode and exit after the end of the session.\n"
 		"  --hint2                     Start warpd in two pass hint mode and exit after the end of the session.\n"
 		"  --smart-hint                Start warpd in smart hint mode and exit after the end of the session.\n"
-		"  --scroll-hint               Select a scrollable region, scroll it with the keyboard, and preserve the pointer position.\n"
+		"  --scroll-hint               Select a stable window target, scroll it with the keyboard, and preserve the pointer position.\n"
 		"  --normal                    Start warpd in normal mode and exit after the end of the session.\n"
 		"  --grid                      Start warpd in hint grid and exit after the end of the session.\n"
 		"  --screen                    Start warpd in screen selection mode and exit after the end of the session.\n"

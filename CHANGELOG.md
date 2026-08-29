@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.3.20 - 2026-08-30
+
+### Stable Scroll Hint targets
+
+- Replaced application-specific AT-SPI container-role guessing with stable active-window geometry targets.
+- Show `A`, `B` and `C` at the left, center and right of a normal-width window by default, consistently across Firefox and Electron applications such as Obsidian.
+- Kept temporary pointer routing and restoration unchanged.
+- Clamped `scroll_hint_max_regions` to 1-3; retained the old minimum-size options only for configuration compatibility.
+
 ## 2.3.19 - 2026-08-29
 
 ### Scroll Hint selection visibility

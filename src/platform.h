@@ -136,9 +136,9 @@ struct platform {
 	struct ui_detection_result *(*detect_ui_elements)();
 
 	/*
-	 * Detect scrollable regions in the active window. Unlike Smart Hint,
-	 * this intentionally returns containers such as document views, lists,
-	 * trees and scroll panes instead of clickable controls.
+	 * Return stable target points used to route scrolling inside the active
+	 * window. Linux/X11 uses window geometry so Firefox and Electron do not
+	 * depend on exposing matching accessibility roles.
 	 */
 	struct ui_detection_result *(*detect_scrollable_elements)();
 	

@@ -28,7 +28,7 @@ Mode Flags:
 
 	*--smart-hint*: Run warpd in smart hint mode (element-based detection).
 
-	*--scroll-hint*: Select an AT-SPI scrollable region and scroll it while preserving the original pointer position.
+	*--scroll-hint*: Select a stable target in the active window and scroll it while preserving the original pointer position.
 
 	*--grid*: Run warpd in grid mode.
 
@@ -121,21 +121,20 @@ precise.
 
 ## Scroll Hint Mode ('w' within normal mode)
 
-This mode uses AT-SPI to find Scroll Pane, Viewport, Document, List, Tree,
-Table and similar containers in the active Linux/X11 window. Plain Text
-content is excluded, near-identical container rectangles are merged, and size
-and count limits reduce label noise. Every candidate is shown for selection;
-even a single fallback region is displayed as _A_ and waits for input.
+This mode reads the active Linux/X11 window geometry and displays up to three
+stable horizontal targets. With the default configuration, _A_ is placed near
+the left side, _B_ in the center and _C_ near the right side. Select the target
+whose point lies inside the pane you want to scroll.
 
-After selection, _j_ and _k_ scroll vertically and _h_ and _l_ scroll
-horizontally. The pointer is internally routed through the chosen region while
-a scroll key is held, then restored to the coordinates recorded when Scroll
-Hint started. Press _Esc_ to return to Normal Mode.
+Use _j/k_ to scroll vertically and _h/l_ horizontally. The pointer is
+internally routed through the chosen point while a scroll key is held, then
+restored to the coordinates recorded when Scroll Hint started. Press _Esc_ to
+return to Normal Mode.
 
-Scroll Hint intentionally has no OpenCV fallback because a visual rectangle
-does not establish that a region accepts scrolling. If AT-SPI exposes no
-specific scroll container, the matched active window is used as a single
-fallback region.
+Scroll Hint does not infer scrollability from AT-SPI roles because Firefox and
+Electron applications expose incompatible container trees. The
+*scroll_hint_max_regions* option accepts 1 through 3; larger legacy values are
+clamped to 3.
 
 ## History Mode (';' within normal mode)
 

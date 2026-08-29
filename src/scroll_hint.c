@@ -1,8 +1,8 @@
 /*
  * warpd - A modal keyboard-driven pointing system.
  *
- * Scroll Hint selects an AT-SPI scrollable region, temporarily routes wheel
- * events through that region, and restores the pointer to its original place.
+ * Scroll Hint selects a stable target inside the active window, temporarily
+ * routes wheel events through that point, and restores the pointer afterward.
  */
 
 #include "warpd.h"
@@ -345,18 +345,14 @@ int scroll_hint_mode(void)
 	region_scr = original_scr;
 	platform->mouse_hide();
 	platform->input_grab_keyboard();
-	show_message(original_scr, "Detect scroll", 24);
-
 	result = platform->detect_scrollable_elements();
-	platform->screen_clear(original_scr);
-	platform->commit();
 
 	if (!result || result->error != 0 || result->count == 0) {
 		if (result)
 			fprintf(stderr, "Scroll detection error: %s\n", result->error_msg);
 		else
 			fprintf(stderr, "Scroll detection failed\n");
-		show_message(original_scr, "No scroll area", 24);
+		show_message(original_scr, "No scroll target", 24);
 		pause_for_message();
 		goto cleanup;
 	}
@@ -364,7 +360,7 @@ int scroll_hint_mode(void)
 	region_scr = choose_region_screen(result, original_scr);
 	hints = build_region_hints(result, region_scr, &hint_count);
 	if (!hints || hint_count == 0) {
-		show_message(original_scr, "No scroll area", 24);
+		show_message(original_scr, "No scroll target", 24);
 		pause_for_message();
 		goto cleanup;
 	}

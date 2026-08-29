@@ -710,162 +710,6 @@ static char *copy_glib_text(gchar *text, const char *fallback)
 	return copy;
 }
 
-static gboolean role_scrollable_container(const gchar *role)
-{
-	static const gchar *roles[] = {
-		"scroll pane", "viewport", "document web", "document frame",
-		"list", "tree", "tree table", "table", "terminal",
-		"directory pane", NULL,
-	};
-
-	if (!role)
-		return FALSE;
-	for (gint i = 0; roles[i]; i++)
-		if (g_ascii_strcasecmp(role, roles[i]) == 0)
-			return TRUE;
-	return FALSE;
-}
-
-static gboolean scroll_region_near_duplicate(
-	const CollectContext *context,
-	gint x, gint y, gint w, gint h)
-{
-	gint64 candidate_area = (gint64)w * h;
-
-	for (guint i = 0; i < context->elements->len; i++) {
-		const struct ui_element *existing =
-		    g_ptr_array_index(context->elements, i);
-		gint64 left = MAX((gint64)x, (gint64)existing->x);
-		gint64 top = MAX((gint64)y, (gint64)existing->y);
-		gint64 right = MIN(
-		    (gint64)x + w, (gint64)existing->x + existing->w);
-		gint64 bottom = MIN(
-		    (gint64)y + h, (gint64)existing->y + existing->h);
-		gint64 existing_area = (gint64)existing->w * existing->h;
-		gint64 smaller_area = MIN(candidate_area, existing_area);
-		gint64 larger_area = MAX(candidate_area, existing_area);
-		gint64 intersection;
-
-		if (right <= left || bottom <= top || smaller_area <= 0)
-			continue;
-		intersection = (right - left) * (bottom - top);
-
-		/* Scroll Pane / Viewport / Document nodes often describe the same
-		 * panel with slightly different rectangles. Merge only near-identical
-		 * areas so genuinely independent nested panes remain selectable. */
-		if (intersection * 100 >= smaller_area * 90 &&
-		    smaller_area * 100 >= larger_area * 70)
-			return TRUE;
-	}
-
-	return FALSE;
-}
-
-static gboolean has_direct_scrollbar(AtspiAccessible *accessible)
-{
-	gint child_count = atspi_accessible_get_child_count(accessible, NULL);
-
-	for (gint i = 0; i < child_count; i++) {
-		AtspiAccessible *child =
-		    atspi_accessible_get_child_at_index(accessible, i, NULL);
-		gchar *role;
-		gboolean is_scrollbar;
-
-		if (!child)
-			continue;
-		role = atspi_accessible_get_role_name(child, NULL);
-		is_scrollbar = role &&
-		    g_ascii_strcasecmp(role, "scroll bar") == 0;
-		g_free(role);
-		g_object_unref(child);
-		if (is_scrollbar)
-			return TRUE;
-	}
-
-	return FALSE;
-}
-
-static void append_scroll_region(
-	AtspiAccessible *node,
-	const gchar *role,
-	CollectContext *context,
-	gint x, gint y, gint w, gint h)
-{
-	gchar *key = g_strdup_printf("%d:%d:%d:%d", x, y, w, h);
-	struct ui_element *element;
-	gchar *name;
-
-	if (g_hash_table_contains(context->seen, key) ||
-	    scroll_region_near_duplicate(context, x, y, w, h)) {
-		g_free(key);
-		return;
-	}
-
-	element = calloc(1, sizeof(*element));
-	name = atspi_accessible_get_name(node, NULL);
-
-	if (!element) {
-		g_free(name);
-		g_free(key);
-		return;
-	}
-	if (!name || !*name) {
-		g_free(name);
-		name = atspi_accessible_get_description(node, NULL);
-	}
-
-	element->x = x;
-	element->y = y;
-	element->w = w;
-	element->h = h;
-	element->name = copy_glib_text(
-	    name, role ? role : "scrollable region");
-	element->role = strdup(role ? role : "scrollable region");
-	g_ptr_array_add(context->elements, element);
-	g_hash_table_add(context->seen, key);
-}
-
-static void collect_scroll_regions(
-	AtspiAccessible *node,
-	gint depth,
-	CollectContext *context)
-{
-	gint x, y, w, h;
-	gint child_count;
-	gchar *role;
-	gboolean visible;
-	gboolean scrollable;
-
-	if (!node || depth > context->max_depth ||
-	    (gint)context->elements->len >= context->max_elements)
-		return;
-
-	visible = element_visible(node);
-	accessible_rect(node, &x, &y, &w, &h);
-	role = atspi_accessible_get_role_name(node, NULL);
-	scrollable = role_scrollable_container(role) ||
-	             has_direct_scrollbar(node);
-
-	if (visible && scrollable &&
-	    w >= context->min_width && h >= context->min_height &&
-	    overlaps_window(context, x, y, w, h))
-		append_scroll_region(node, role, context, x, y, w, h);
-	g_free(role);
-
-	child_count = atspi_accessible_get_child_count(node, NULL);
-	for (gint i = 0; i < child_count; i++) {
-		AtspiAccessible *child;
-
-		if ((gint)context->elements->len >= context->max_elements)
-			break;
-		child = atspi_accessible_get_child_at_index(node, i, NULL);
-		if (child) {
-			collect_scroll_regions(child, depth + 1, context);
-			g_object_unref(child);
-		}
-	}
-}
-
 static void collect_elements(
     AtspiAccessible *node,
     gint depth,
@@ -1019,85 +863,99 @@ struct ui_detection_result *atspi_x11_detect_ui_elements(void)
 struct ui_detection_result *atspi_x11_detect_scrollable_elements(void)
 {
 	struct ui_detection_result *result = calloc(1, sizeof(*result));
-	AtspiAccessible *window;
-	CollectContext context;
+	static const char *names[] = {
+		"left scroll target",
+		"center scroll target",
+		"right scroll target",
+	};
+	X11Target target;
+	gint positions[3];
+	gint target_count;
+	gint inset;
+	gint center_y;
 
 	if (!result)
 		return NULL;
-	atspi_init();
-	window = match_atspi_window();
-	if (!window) {
+	if (!x11_target_read(&target) || target.w <= 0 || target.h <= 0) {
 		result->error = -1;
 		snprintf(
 		    result->error_msg, sizeof(result->error_msg),
-		    "No identity-matched AT-SPI window for the X11 active window");
+		    "No usable X11 active window geometry");
+		x11_target_clear(&target);
 		return result;
 	}
 
-	memset(&context, 0, sizeof(context));
-	context.elements = g_ptr_array_new();
-	context.seen = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
-	context.max_depth = MAX(config_get_int("ui_max_depth"), 12);
-	context.max_elements = MIN(
-	    MAX(config_get_int("scroll_hint_max_regions"), 1),
-	    MAX_UI_ELEMENTS);
-	context.min_width = MAX(config_get_int("scroll_hint_min_width"), 1);
-	context.min_height = MAX(config_get_int("scroll_hint_min_height"), 1);
-	accessible_rect(
-	    window,
-	    &context.win_x, &context.win_y,
-	    &context.win_w, &context.win_h);
-	collect_scroll_regions(window, 0, &context);
+	/*
+	 * Firefox and Electron applications expose incompatible accessibility
+	 * trees for the same visual pane layout. Stable geometric targets avoid
+	 * both role-driven label floods and missing sidebars. The edge targets sit
+	 * near typical side panes, while the middle target covers the main view.
+	 */
+	target_count = MIN(
+	    MAX(config_get_int("scroll_hint_max_regions"), 1), 3);
+	inset = target.w / 10;
+	inset = MAX(inset, 96);
+	inset = MIN(inset, 220);
+	inset = MIN(inset, target.w / 4);
+	center_y = target.y + target.h / 2;
 
-	/* Some applications expose only the top-level accessible window. Keeping
-	 * that window as a single fallback still provides reliable focused-window
-	 * scrolling without pretending OpenCV can identify scrollability. */
-	if (context.elements->len == 0 &&
-	    context.win_w > 0 && context.win_h > 0) {
-		gchar *role = atspi_accessible_get_role_name(window, NULL);
-		append_scroll_region(
-		    window, role, &context,
-		    context.win_x, context.win_y,
-		    context.win_w, context.win_h);
-		g_free(role);
-	}
-	g_object_unref(window);
-
-	if (context.elements->len == 0) {
-		result->error = -2;
-		snprintf(
-		    result->error_msg, sizeof(result->error_msg),
-		    "Matched AT-SPI window exposed no usable scroll region");
-		g_hash_table_destroy(context.seen);
-		g_ptr_array_free(context.elements, TRUE);
-		return result;
+	if (target_count == 1) {
+		positions[0] = target.x + target.w / 2;
+	} else if (target_count == 2) {
+		positions[0] = target.x + inset;
+		positions[1] = target.x + target.w - inset;
+	} else {
+		positions[0] = target.x + inset;
+		positions[1] = target.x + target.w / 2;
+		positions[2] = target.x + target.w - inset;
 	}
 
-	result->elements = calloc(context.elements->len, sizeof(*result->elements));
+	result->elements = calloc(target_count, sizeof(*result->elements));
 	if (!result->elements) {
 		result->error = -3;
 		snprintf(result->error_msg, sizeof(result->error_msg),
 		         "Memory allocation failed");
-		for (guint i = 0; i < context.elements->len; i++)
-			free_element(g_ptr_array_index(context.elements, i));
-		g_hash_table_destroy(context.seen);
-		g_ptr_array_free(context.elements, TRUE);
+		x11_target_clear(&target);
 		return result;
 	}
 
-	for (guint i = 0; i < context.elements->len; i++) {
-		struct ui_element *element = g_ptr_array_index(context.elements, i);
-		result->elements[i] = *element;
-		free(element);
+	for (gint i = 0; i < target_count; i++) {
+		struct ui_element *element = &result->elements[i];
+		gint name_index = i;
+
+		if (target_count == 1)
+			name_index = 1;
+		else if (target_count == 2)
+			name_index = i * 2;
+
+		element->x = positions[i];
+		element->y = center_y;
+		element->w = 1;
+		element->h = 1;
+		element->name = strdup(names[name_index]);
+		element->role = strdup("scroll target");
+		if (!element->name || !element->role) {
+			for (gint j = 0; j <= i; j++) {
+				free(result->elements[j].name);
+				free(result->elements[j].role);
+			}
+			free(result->elements);
+			result->elements = NULL;
+			result->error = -3;
+			snprintf(result->error_msg, sizeof(result->error_msg),
+			         "Memory allocation failed");
+			x11_target_clear(&target);
+			return result;
+		}
 	}
-	result->count = context.elements->len;
+	result->count = (size_t)target_count;
 	result->error = 0;
 	fprintf(
 	    stderr,
-	    "AT-SPI: collected %zu scrollable regions from matched window\n",
-	    result->count);
-	g_hash_table_destroy(context.seen);
-	g_ptr_array_free(context.elements, TRUE);
+	    "X11: generated %zu stable scroll targets for active window at "
+	    "(%d,%d), size %dx%d\n",
+	    result->count, target.x, target.y, target.w, target.h);
+	x11_target_clear(&target);
 	return result;
 }
 
