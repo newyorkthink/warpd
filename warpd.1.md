@@ -121,11 +121,11 @@ precise.
 
 ## Scroll Hint Mode ('w' within normal mode)
 
-This mode uses AT-SPI to find explicit Scroll Pane, Viewport, Document and
-similar containers in the active Linux/X11 window. Plain Text, List, Tree and
-Table content is not treated as scrollable by role alone, and near-identical
-container rectangles are merged. If several regions remain, labels (_A_, _B_,
-_C_, ...) are shown for selection. A single region is selected automatically.
+This mode uses AT-SPI to find Scroll Pane, Viewport, Document, List, Tree,
+Table and similar containers in the active Linux/X11 window. Plain Text
+content is excluded, near-identical container rectangles are merged, and size
+and count limits reduce label noise. Every candidate is shown for selection;
+even a single fallback region is displayed as _A_ and waits for input.
 
 After selection, _j_ and _k_ scroll vertically and _h_ and _l_ scroll
 horizontally. The pointer is internally routed through the chosen region while

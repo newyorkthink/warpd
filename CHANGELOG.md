@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.3.19 - 2026-08-29
+
+### Scroll Hint selection visibility
+
+- Always display a selectable label, including `A` for a single detected or fallback region.
+- Restored List, Tree and Table container candidates while continuing to exclude generic Text content.
+- Retained near-duplicate merging, the `160×120` minimum size and the eight-candidate cap to control label density.
+
 ## 2.3.18 - 2026-08-29
 
 ### Scroll Hint refinement

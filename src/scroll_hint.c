@@ -196,9 +196,6 @@ static int select_region(screen_t scr, struct hint *hints, size_t count)
 		"smart_hint_select",
 	};
 
-	if (count == 1)
-		return hints[0].original_index;
-
 	state = hint_state_create(
 	    hints, count, HINT_MODE_ALPHABETIC, 1, scr);
 	if (!state)

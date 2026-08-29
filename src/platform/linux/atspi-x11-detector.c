@@ -714,7 +714,8 @@ static gboolean role_scrollable_container(const gchar *role)
 {
 	static const gchar *roles[] = {
 		"scroll pane", "viewport", "document web", "document frame",
-		"terminal", "directory pane", NULL,
+		"list", "tree", "tree table", "table", "terminal",
+		"directory pane", NULL,
 	};
 
 	if (!role)

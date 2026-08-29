@@ -120,11 +120,11 @@ OpenCV 候选数量和几何条件经过限制，避免整屏出现过多无意�
 Scroll Hint 面向同一窗口内存在多个滚动面板的场景，例如 Obsidian 的文件列表、正文和右侧目录：
 
 1. 进入 Normal Mode 后按 `w`。
-2. warpd 使用 AT-SPI 查找当前活动窗口中的 Scroll Pane、Viewport、Document 等明确滚动容器。
-3. 存在多个区域时输入对应的 `A / B / C...` Hint；只有一个区域时自动选中。
+2. warpd 使用 AT-SPI 查找当前活动窗口中的 Scroll Pane、Viewport、Document、List、Tree、Table 等容器。
+3. 输入对应的 `A / B / C...` Hint 选择区域；即使只有一个区域，也会显示 `A` 并等待选择。
 4. 使用 `j / k` 向下 / 向上滚动，使用 `h / l` 向左 / 向右滚动，按 `Esc` 返回 Normal Mode。
 
-普通 Text、List、Tree、Table 内容不再直接生成标签；几何位置近似重合的容器也会合并，避免正文段落和嵌套容器产生大量重复 Hint。滚动按键按下时，warpd 会在内部临时把滚轮事件送到目标区域；松开按键或退出后立即恢复进入该模式前的鼠标坐标。Scroll Hint 不使用 OpenCV 回退，因为仅凭视觉矩形无法可靠判断区域是否真正可滚动；应用未暴露具体滚动容器时，会退回到当前活动窗口这一单一区域。
+普通 Text 内容不生成标签；List、Tree、Table 作为容器保留。几何位置近似重合的容器会合并，并继续应用 `160×120` 最小尺寸与最多 8 个候选限制，避免恢复成满屏标签。滚动按键按下时，warpd 会在内部临时把滚轮事件送到目标区域；松开按键或退出后立即恢复进入该模式前的鼠标坐标。Scroll Hint 不使用 OpenCV 回退，因为仅凭视觉矩形无法可靠判断区域是否真正可滚动；应用未暴露具体滚动容器时，会把当前活动窗口作为候选 `A`。
 
 ## 文本选择与编辑
 
@@ -368,11 +368,11 @@ OpenCV candidates are capped and geometry-filtered to avoid flooding the screen 
 Scroll Hint is designed for windows with several independently scrollable panes, such as an Obsidian file list, document and outline:
 
 1. Enter Normal Mode and press `w`.
-2. warpd uses AT-SPI to find explicit Scroll Pane, Viewport, Document and similar containers in the active window.
-3. When several regions exist, type the corresponding `A / B / C...` hint. A single region is selected automatically.
+2. warpd uses AT-SPI to find Scroll Pane, Viewport, Document, List, Tree, Table and similar containers in the active window.
+3. Type the corresponding `A / B / C...` hint to select a region. Even a single region is shown as `A` and waits for selection.
 4. Use `j / k` to scroll down / up, `h / l` to scroll left / right, and `Esc` to return to Normal Mode.
 
-Plain Text, List, Tree and Table content no longer creates labels by role alone, and near-identical container rectangles are merged to avoid hints on paragraphs and duplicated nested containers. While a scroll key is held, warpd temporarily routes wheel events through the selected region. Releasing the key or leaving the mode restores the pointer coordinates recorded on entry. Scroll Hint deliberately has no OpenCV fallback because a visual rectangle alone cannot safely establish scrollability; when an application exposes no specific scroll container, the active window is used as one fallback region.
+Plain Text content does not create labels, while List, Tree and Table containers remain eligible. Near-identical rectangles are merged, and the `160×120` minimum size plus eight-candidate cap remain in force to prevent another full-screen label flood. While a scroll key is held, warpd temporarily routes wheel events through the selected region. Releasing the key or leaving the mode restores the pointer coordinates recorded on entry. Scroll Hint deliberately has no OpenCV fallback because a visual rectangle alone cannot safely establish scrollability; when an application exposes no specific scroll container, the active window is shown as candidate `A`.
 
 ## Text selection and editing
 
