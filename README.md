@@ -58,7 +58,7 @@ AppImage 面向 **Linux/X11 x86_64**，并打包 OpenCV、GTK3 编辑对话框�
 | Hint Mode | `Alt+Meta+x` | `warpd --hint` | 使用屏幕 Hint 快速跳转 |
 | Grid Mode | `Alt+Meta+g` | `warpd --grid` | 网格 / 二分精确定位 |
 | Smart Hint Mode | `Alt+Meta+f` | `warpd --smart-hint` | 自动识别真实 UI 控件并生成 Hint |
-| Scroll Hint Mode | `Alt+Meta+r` | `warpd --scroll-hint` | 选择并滚动指定区域，不改变鼠标最终位置 |
+| Scroll Hint Mode | Normal Mode：`w` | `warpd --scroll-hint` | 选择并滚动指定区域，不改变鼠标最终位置 |
 | History Mode | — | `warpd --history` | 跳转到历史位置 |
 | Screen Mode | `Alt+Meta+s` | `warpd --screen` | 多显示器选择 |
 
@@ -119,12 +119,12 @@ OpenCV 候选数量和几何条件经过限制，避免整屏出现过多无意�
 
 Scroll Hint 面向同一窗口内存在多个滚动面板的场景，例如 Obsidian 的文件列表、正文和右侧目录：
 
-1. 按 `Alt+Meta+r`，或在 Normal Mode 中按 `w`。
-2. warpd 使用 AT-SPI 查找当前活动窗口中的 Scroll Pane、Document、List、Tree、Table 等可滚动区域。
+1. 进入 Normal Mode 后按 `w`。
+2. warpd 使用 AT-SPI 查找当前活动窗口中的 Scroll Pane、Viewport、Document 等明确滚动容器。
 3. 存在多个区域时输入对应的 `A / B / C...` Hint；只有一个区域时自动选中。
 4. 使用 `j / k` 向下 / 向上滚动，使用 `h / l` 向左 / 向右滚动，按 `Esc` 返回 Normal Mode。
 
-滚动按键按下时，warpd 会在内部临时把滚轮事件送到目标区域；松开按键或退出后立即恢复进入该模式前的鼠标坐标。Scroll Hint 不使用 OpenCV 回退，因为仅凭视觉矩形无法可靠判断区域是否真正可滚动；应用未暴露具体滚动容器时，会退回到当前活动窗口这一单一区域。
+普通 Text、List、Tree、Table 内容不再直接生成标签；几何位置近似重合的容器也会合并，避免正文段落和嵌套容器产生大量重复 Hint。滚动按键按下时，warpd 会在内部临时把滚轮事件送到目标区域；松开按键或退出后立即恢复进入该模式前的鼠标坐标。Scroll Hint 不使用 OpenCV 回退，因为仅凭视觉矩形无法可靠判断区域是否真正可滚动；应用未暴露具体滚动容器时，会退回到当前活动窗口这一单一区域。
 
 ## 文本选择与编辑
 
@@ -172,12 +172,14 @@ grid_cut_left: A
 grid_cut_down: S
 grid_cut_right: D
 hint_undo: backspace
-scroll_hint_activation_key: A-M-r
 scroll_hint: w
 scroll_hint_up: k
 scroll_hint_down: j
 scroll_hint_left: h
 scroll_hint_right: l
+scroll_hint_max_regions: 8
+scroll_hint_min_width: 160
+scroll_hint_min_height: 120
 ```
 
 ## 源码安装
@@ -304,7 +306,7 @@ The keys below are built-in defaults and can be overridden by user configuration
 | Hint Mode | `Alt+Meta+x` | `warpd --hint` | Fast navigation with screen hints |
 | Grid Mode | `Alt+Meta+g` | `warpd --grid` | Grid / bisection precision targeting |
 | Smart Hint Mode | `Alt+Meta+f` | `warpd --smart-hint` | Detect real UI controls and generate hints |
-| Scroll Hint Mode | `Alt+Meta+r` | `warpd --scroll-hint` | Select and scroll one region while preserving the pointer position |
+| Scroll Hint Mode | Normal Mode: `w` | `warpd --scroll-hint` | Select and scroll one region while preserving the pointer position |
 | History Mode | — | `warpd --history` | Revisit recorded pointer targets |
 | Screen Mode | `Alt+Meta+s` | `warpd --screen` | Select a monitor in multi-screen setups |
 
@@ -365,12 +367,12 @@ OpenCV candidates are capped and geometry-filtered to avoid flooding the screen 
 
 Scroll Hint is designed for windows with several independently scrollable panes, such as an Obsidian file list, document and outline:
 
-1. Press `Alt+Meta+r`, or press `w` from Normal Mode.
-2. warpd uses AT-SPI to find Scroll Pane, Document, List, Tree, Table and similar regions in the active window.
+1. Enter Normal Mode and press `w`.
+2. warpd uses AT-SPI to find explicit Scroll Pane, Viewport, Document and similar containers in the active window.
 3. When several regions exist, type the corresponding `A / B / C...` hint. A single region is selected automatically.
 4. Use `j / k` to scroll down / up, `h / l` to scroll left / right, and `Esc` to return to Normal Mode.
 
-While a scroll key is held, warpd temporarily routes wheel events through the selected region. Releasing the key or leaving the mode restores the pointer coordinates recorded on entry. Scroll Hint deliberately has no OpenCV fallback because a visual rectangle alone cannot safely establish scrollability; when an application exposes no specific scroll container, the active window is used as one fallback region.
+Plain Text, List, Tree and Table content no longer creates labels by role alone, and near-identical container rectangles are merged to avoid hints on paragraphs and duplicated nested containers. While a scroll key is held, warpd temporarily routes wheel events through the selected region. Releasing the key or leaving the mode restores the pointer coordinates recorded on entry. Scroll Hint deliberately has no OpenCV fallback because a visual rectangle alone cannot safely establish scrollability; when an application exposes no specific scroll container, the active window is used as one fallback region.
 
 ## Text selection and editing
 
@@ -418,12 +420,14 @@ grid_cut_left: A
 grid_cut_down: S
 grid_cut_right: D
 hint_undo: backspace
-scroll_hint_activation_key: A-M-r
 scroll_hint: w
 scroll_hint_up: k
 scroll_hint_down: j
 scroll_hint_left: h
 scroll_hint_right: l
+scroll_hint_max_regions: 8
+scroll_hint_min_width: 160
+scroll_hint_min_height: 120
 ```
 
 ## Source installation

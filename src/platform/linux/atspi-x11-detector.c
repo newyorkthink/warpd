@@ -714,8 +714,7 @@ static gboolean role_scrollable_container(const gchar *role)
 {
 	static const gchar *roles[] = {
 		"scroll pane", "viewport", "document web", "document frame",
-		"list", "tree", "tree table", "table", "text", "terminal",
-		"directory pane", NULL,
+		"terminal", "directory pane", NULL,
 	};
 
 	if (!role)
@@ -723,6 +722,41 @@ static gboolean role_scrollable_container(const gchar *role)
 	for (gint i = 0; roles[i]; i++)
 		if (g_ascii_strcasecmp(role, roles[i]) == 0)
 			return TRUE;
+	return FALSE;
+}
+
+static gboolean scroll_region_near_duplicate(
+	const CollectContext *context,
+	gint x, gint y, gint w, gint h)
+{
+	gint64 candidate_area = (gint64)w * h;
+
+	for (guint i = 0; i < context->elements->len; i++) {
+		const struct ui_element *existing =
+		    g_ptr_array_index(context->elements, i);
+		gint64 left = MAX((gint64)x, (gint64)existing->x);
+		gint64 top = MAX((gint64)y, (gint64)existing->y);
+		gint64 right = MIN(
+		    (gint64)x + w, (gint64)existing->x + existing->w);
+		gint64 bottom = MIN(
+		    (gint64)y + h, (gint64)existing->y + existing->h);
+		gint64 existing_area = (gint64)existing->w * existing->h;
+		gint64 smaller_area = MIN(candidate_area, existing_area);
+		gint64 larger_area = MAX(candidate_area, existing_area);
+		gint64 intersection;
+
+		if (right <= left || bottom <= top || smaller_area <= 0)
+			continue;
+		intersection = (right - left) * (bottom - top);
+
+		/* Scroll Pane / Viewport / Document nodes often describe the same
+		 * panel with slightly different rectangles. Merge only near-identical
+		 * areas so genuinely independent nested panes remain selectable. */
+		if (intersection * 100 >= smaller_area * 90 &&
+		    smaller_area * 100 >= larger_area * 70)
+			return TRUE;
+	}
+
 	return FALSE;
 }
 
@@ -757,14 +791,17 @@ static void append_scroll_region(
 	gint x, gint y, gint w, gint h)
 {
 	gchar *key = g_strdup_printf("%d:%d:%d:%d", x, y, w, h);
+	struct ui_element *element;
+	gchar *name;
 
-	if (g_hash_table_contains(context->seen, key)) {
+	if (g_hash_table_contains(context->seen, key) ||
+	    scroll_region_near_duplicate(context, x, y, w, h)) {
 		g_free(key);
 		return;
 	}
 
-	struct ui_element *element = calloc(1, sizeof(*element));
-	gchar *name = atspi_accessible_get_name(node, NULL);
+	element = calloc(1, sizeof(*element));
+	name = atspi_accessible_get_name(node, NULL);
 
 	if (!element) {
 		g_free(name);

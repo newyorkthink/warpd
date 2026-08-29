@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.3.18 - 2026-08-29
+
+### Scroll Hint refinement
+
+- Removed the ineffective global `Alt+Meta+r` activation; enter Scroll Hint with `w` from Normal Mode.
+- Stopped treating generic Text, List, Tree and Table roles as scrollable containers.
+- Merged near-identical nested container rectangles and raised the default size threshold to reduce duplicate labels.
+- Reduced the default candidate cap from 64 to 8 while retaining active-window fallback when no explicit container is exposed.
+
 ## 2.3.17 - 2026-08-29
 
 ### Scroll Hint

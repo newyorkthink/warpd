@@ -119,11 +119,13 @@ with hints.
 performance. OpenCV fallback provides broader compatibility but may be less
 precise.
 
-## Scroll Hint Mode ('A-M-r' or simply 'w' within normal mode)
+## Scroll Hint Mode ('w' within normal mode)
 
-This mode uses AT-SPI to find independently scrollable regions in the active
-Linux/X11 window. If several regions are available, labels (_A_, _B_, _C_, ...)
-are shown for selection. A single detected region is selected automatically.
+This mode uses AT-SPI to find explicit Scroll Pane, Viewport, Document and
+similar containers in the active Linux/X11 window. Plain Text, List, Tree and
+Table content is not treated as scrollable by role alone, and near-identical
+container rectangles are merged. If several regions remain, labels (_A_, _B_,
+_C_, ...) are shown for selection. A single region is selected automatically.
 
 After selection, _j_ and _k_ scroll vertically and _h_ and _l_ scroll
 horizontally. The pointer is internally routed through the chosen region while
