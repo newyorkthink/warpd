@@ -7,7 +7,6 @@
 #include "../../platform.h"
 
 struct ui_detection_result *atspi_x11_detect_ui_elements(void);
-struct ui_detection_result *atspi_x11_detect_scrollable_elements(void);
 int atspi_x11_is_available(void);
 
 #endif

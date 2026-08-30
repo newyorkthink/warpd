@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.3.21 - 2026-08-30
+
+### Remove incomplete Scroll Hint
+
+- Removed the Scroll Hint runtime, Normal Mode `w` entry, `--scroll-hint` command and related configuration.
+- Restored all affected runtime source files to the stable behavior used before Scroll Hint was introduced.
+- Kept Scroll Hint only in the README roadmap until real scrollable regions can be identified reliably.
+
 ## 2.3.20 - 2026-08-30
 
 ### Stable Scroll Hint targets

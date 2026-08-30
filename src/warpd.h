@@ -63,7 +63,6 @@ enum {
 	MODE_HINTSPEC,
 	MODE_SCREEN_SELECTION,
 	MODE_SMART_HINT,
-	MODE_SCROLL_HINT,
 };
 
 enum option_type {
@@ -99,7 +98,6 @@ struct input_event *grid_mode();
 struct input_event *normal_mode(struct input_event *start_ev, int oneshot);
 
 int smart_hint_mode();
-int scroll_hint_mode();
 
 void init_hints();
 void init_normal_mode();

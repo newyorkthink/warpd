@@ -12,7 +12,6 @@ Display *dpy = NULL;
 
 /* UI element detector functions (implemented in ui_detector.c) */
 extern struct ui_detection_result *linux_detect_ui_elements(void);
-extern struct ui_detection_result *linux_detect_scrollable_elements(void);
 extern void linux_free_ui_elements(struct ui_detection_result *result);
 
 /* AT-SPI cleanup function */
@@ -345,7 +344,6 @@ void x_init(struct platform *platform)
 
 	/* UI element detection for smart hint mode */
 	platform->detect_ui_elements = linux_detect_ui_elements;
-	platform->detect_scrollable_elements = linux_detect_scrollable_elements;
 	platform->free_ui_elements = linux_free_ui_elements;
 
 	/* Insert text mode */

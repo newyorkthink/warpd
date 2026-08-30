@@ -860,105 +860,6 @@ struct ui_detection_result *atspi_x11_detect_ui_elements(void)
 	return result;
 }
 
-struct ui_detection_result *atspi_x11_detect_scrollable_elements(void)
-{
-	struct ui_detection_result *result = calloc(1, sizeof(*result));
-	static const char *names[] = {
-		"left scroll target",
-		"center scroll target",
-		"right scroll target",
-	};
-	X11Target target;
-	gint positions[3];
-	gint target_count;
-	gint inset;
-	gint center_y;
-
-	if (!result)
-		return NULL;
-	if (!x11_target_read(&target) || target.w <= 0 || target.h <= 0) {
-		result->error = -1;
-		snprintf(
-		    result->error_msg, sizeof(result->error_msg),
-		    "No usable X11 active window geometry");
-		x11_target_clear(&target);
-		return result;
-	}
-
-	/*
-	 * Firefox and Electron applications expose incompatible accessibility
-	 * trees for the same visual pane layout. Stable geometric targets avoid
-	 * both role-driven label floods and missing sidebars. The edge targets sit
-	 * near typical side panes, while the middle target covers the main view.
-	 */
-	target_count = MIN(
-	    MAX(config_get_int("scroll_hint_max_regions"), 1), 3);
-	inset = target.w / 10;
-	inset = MAX(inset, 96);
-	inset = MIN(inset, 220);
-	inset = MIN(inset, target.w / 4);
-	center_y = target.y + target.h / 2;
-
-	if (target_count == 1) {
-		positions[0] = target.x + target.w / 2;
-	} else if (target_count == 2) {
-		positions[0] = target.x + inset;
-		positions[1] = target.x + target.w - inset;
-	} else {
-		positions[0] = target.x + inset;
-		positions[1] = target.x + target.w / 2;
-		positions[2] = target.x + target.w - inset;
-	}
-
-	result->elements = calloc(target_count, sizeof(*result->elements));
-	if (!result->elements) {
-		result->error = -3;
-		snprintf(result->error_msg, sizeof(result->error_msg),
-		         "Memory allocation failed");
-		x11_target_clear(&target);
-		return result;
-	}
-
-	for (gint i = 0; i < target_count; i++) {
-		struct ui_element *element = &result->elements[i];
-		gint name_index = i;
-
-		if (target_count == 1)
-			name_index = 1;
-		else if (target_count == 2)
-			name_index = i * 2;
-
-		element->x = positions[i];
-		element->y = center_y;
-		element->w = 1;
-		element->h = 1;
-		element->name = strdup(names[name_index]);
-		element->role = strdup("scroll target");
-		if (!element->name || !element->role) {
-			for (gint j = 0; j <= i; j++) {
-				free(result->elements[j].name);
-				free(result->elements[j].role);
-			}
-			free(result->elements);
-			result->elements = NULL;
-			result->error = -3;
-			snprintf(result->error_msg, sizeof(result->error_msg),
-			         "Memory allocation failed");
-			x11_target_clear(&target);
-			return result;
-		}
-	}
-	result->count = (size_t)target_count;
-	result->error = 0;
-	fprintf(
-	    stderr,
-	    "X11: generated %zu stable scroll targets for active window at "
-	    "(%d,%d), size %dx%d\n",
-	    result->count, target.x, target.y, target.w, target.h);
-	x11_target_clear(&target);
-	return result;
-}
-
 #else
 
 int atspi_x11_is_available(void)
@@ -967,18 +868,6 @@ int atspi_x11_is_available(void)
 }
 
 struct ui_detection_result *atspi_x11_detect_ui_elements(void)
-{
-	struct ui_detection_result *result = calloc(1, sizeof(*result));
-
-	if (result) {
-		result->error = -1;
-		snprintf(result->error_msg, sizeof(result->error_msg),
-		         "X11 is not available");
-	}
-	return result;
-}
-
-struct ui_detection_result *atspi_x11_detect_scrollable_elements(void)
 {
 	struct ui_detection_result *result = calloc(1, sizeof(*result));
 

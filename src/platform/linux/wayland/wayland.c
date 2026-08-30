@@ -318,7 +318,6 @@ void wayland_init(struct platform *platform)
 
 	/* UI element detection for smart hint mode */
 	platform->detect_ui_elements = linux_detect_ui_elements;
-	platform->detect_scrollable_elements = NULL;
 	platform->free_ui_elements = linux_free_ui_elements;
 	
 	/* Insert text mode */

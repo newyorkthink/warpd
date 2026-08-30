@@ -206,13 +206,6 @@ struct ui_detection_result *linux_detect_ui_elements(void)
 	return detector_orchestrator_run(strategies, 2, "Linux");
 }
 
-struct ui_detection_result *linux_detect_scrollable_elements(void)
-{
-	/* Use stable X11 window targets instead of application-specific AT-SPI
-	 * container roles. Firefox and Electron expose incompatible role trees. */
-	return atspi_x11_detect_scrollable_elements();
-}
-
 void linux_free_ui_elements(struct ui_detection_result *result)
 {
 	if (!result)

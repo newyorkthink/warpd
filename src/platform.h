@@ -134,13 +134,6 @@ struct platform {
 	 *          NULL if detection not supported on this platform
 	 */
 	struct ui_detection_result *(*detect_ui_elements)();
-
-	/*
-	 * Return stable target points used to route scrolling inside the active
-	 * window. Linux/X11 uses window geometry so Firefox and Electron do not
-	 * depend on exposing matching accessibility roles.
-	 */
-	struct ui_detection_result *(*detect_scrollable_elements)();
 	
 	/*
 	 * Insert text mode - shows dialog, allows editing, and pastes result

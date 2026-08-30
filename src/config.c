@@ -49,7 +49,6 @@ static struct {
 	{ "grid", "g", "Activate (g)rid mode while in normal mode.", OPT_KEY },
 	{ "screen", "s", "Activate (s)creen selection while in normal mode.", OPT_KEY },
 	{ "smart_hint", "f", "Activate smart hint mode while in normal mode.", OPT_KEY },
-	{ "scroll_hint", "w", "Activate scroll hint mode while in normal mode.", OPT_KEY },
 
 	{ "left", "h", "Move the cursor left in normal mode.", OPT_KEY },
 	{ "down", "j", "Move the cursor down in normal mode.", OPT_KEY },
@@ -107,13 +106,6 @@ static struct {
 	{ "grid_border_color", "#ffffff", "The color of the grid border.", OPT_STRING },
 
 	{ "smart_hint_select", "enter space", "Select highlighted hint in numeric mode.", OPT_KEY },
-	{ "scroll_hint_up", "k", "Scroll through the selected target upward.", OPT_KEY },
-	{ "scroll_hint_down", "j", "Scroll through the selected target downward.", OPT_KEY },
-	{ "scroll_hint_left", "h", "Scroll through the selected target to the left.", OPT_KEY },
-	{ "scroll_hint_right", "l", "Scroll through the selected target to the right.", OPT_KEY },
-	{ "scroll_hint_max_regions", "3", "Number of horizontal scroll targets (clamped to 1-3).", OPT_INT },
-	{ "scroll_hint_min_width", "160", "Deprecated Scroll Hint compatibility option (ignored).", OPT_INT },
-	{ "scroll_hint_min_height", "120", "Deprecated Scroll Hint compatibility option (ignored).", OPT_INT },
 
 	/* OpenCV detection parameters (used as fallback for smart hint) */
 	{ "opencv_min_area", "100", "Minimum element area in pixels (OpenCV).", OPT_INT },

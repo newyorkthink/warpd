@@ -82,7 +82,6 @@ struct input_event *normal_mode(struct input_event *start_ev, int oneshot)
 		"hint",
 		"hint2",
 		"smart_hint",
-		"scroll_hint",
 		"hist_back",
 		"hist_forward",
 		"history",
@@ -273,7 +272,6 @@ struct input_event *normal_mode(struct input_event *start_ev, int oneshot)
 			   config_input_match(ev, "screen") ||
 			   config_input_match(ev, "history") ||
 			   config_input_match(ev, "smart_hint") ||
-			   config_input_match(ev, "scroll_hint") ||
 			   config_input_match(ev, "hint2") ||
 			   config_input_match(ev, "hint")) {
 			goto exit;

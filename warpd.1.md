@@ -28,8 +28,6 @@ Mode Flags:
 
 	*--smart-hint*: Run warpd in smart hint mode (element-based detection).
 
-	*--scroll-hint*: Select a stable target in the active window and scroll it while preserving the original pointer position.
-
 	*--grid*: Run warpd in grid mode.
 
 	*--normal*: Run warpd in normal mode.
@@ -54,9 +52,9 @@ Mode Flags:
 
 warpd provides several complementary modes for manipulating the pointer. The
 primary mode is called 'normal mode' (A-M-c) and facilitates local pointer
-movement using vi-like bindings (_h_ _j_ _k_ _l_). Hint, Smart Hint, Scroll
-Hint and Grid modes provide faster targeting or scrolling and are designed to
-be used in combination with Normal Mode.
+movement using vi-like bindings (_h_ _j_ _k_ _l_). Hint, Smart Hint and Grid
+modes provide faster targeting and are designed to be used in combination with
+Normal Mode.
 
 For example, the user might activate warpd in hint mode (_A-M-x_) to pinpoint
 the start of a text region before starting a drag operation (_v_) and
@@ -118,23 +116,6 @@ with hints.
 *Note:* Requires applications that support accessibility APIs for optimal
 performance. OpenCV fallback provides broader compatibility but may be less
 precise.
-
-## Scroll Hint Mode ('w' within normal mode)
-
-This mode reads the active Linux/X11 window geometry and displays up to three
-stable horizontal targets. With the default configuration, _A_ is placed near
-the left side, _B_ in the center and _C_ near the right side. Select the target
-whose point lies inside the pane you want to scroll.
-
-Use _j/k_ to scroll vertically and _h/l_ horizontally. The pointer is
-internally routed through the chosen point while a scroll key is held, then
-restored to the coordinates recorded when Scroll Hint started. Press _Esc_ to
-return to Normal Mode.
-
-Scroll Hint does not infer scrollability from AT-SPI roles because Firefox and
-Electron applications expose incompatible container trees. The
-*scroll_hint_max_regions* option accepts 1 through 3; larger legacy values are
-clamped to 3.
 
 ## History Mode (';' within normal mode)
 
