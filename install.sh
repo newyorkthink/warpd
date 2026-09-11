@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/sh
 
 # Install warpd from source with X11 Smart Hint support.
 #
@@ -8,7 +8,7 @@
 # Specific release:
 #   curl -fsSL https://raw.githubusercontent.com/newyorkthink/warpd/master/install.sh | WARPD_VERSION=v2.3.0 sh
 
-set -euo pipefail
+set -eu
 
 REPOSITORY="https://github.com/newyorkthink/warpd.git"
 VERSION="${WARPD_VERSION:-master}"

@@ -1,5 +1,6 @@
 CFILES=$(shell find src/platform/linux/*.c src/*.c src/common/*.c src/smart_hint/*.c)
 CXXFILES=
+PKG_CONFIG ?= pkg-config
 
 # OpenCV support for Smart Hint fallback.
 OPENCV_ENABLE ?= 0
@@ -22,7 +23,7 @@ endif
 
 ifndef DISABLE_X
 	CFLAGS+=-I/usr/include/freetype2/\
-	    -I/usr/include/at-spi-2.0 -I/usr/include/dbus-1.0 -I/usr/lib/dbus-1.0/include -I/usr/include/glib-2.0 -I/usr/lib/glib-2.0/include -I/usr/include/libmount -I/usr/include/blkid -I/usr/include/sysprof-6 -pthread -latspi -ldbus-1 -lgio-2.0 -lgobject-2.0 -lglib-2.0 \
+	    $(shell $(PKG_CONFIG) --cflags atspi-2 dbus-1 gio-2.0) -pthread -latspi -ldbus-1 -lgio-2.0 -lgobject-2.0 -lglib-2.0 \
 		-lXfixes\
 		-lXext\
 		-lXinerama\
