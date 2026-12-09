@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.3.29 - 2026-12-09
+
+### Final stable release & Smart Hint drag guards
+
+- Restricted drag-target confirmation in Smart Hint mode to `enter`, `space`, and `C-d`, ignoring unrelated click shortcuts during target selection.
+- Prevented `backspace` / `C-u` undo operations from auto-triggering a drag drop when only one candidate remains.
+- Updated `README.md` to document `smart_hint_triple_click` / `smart_hint_drag` defaults and mark `v2.3.29` as the final feature-complete stable release (maintenance mode, no frequent updates planned).
+
+## 2.3.28 - 2026-12-09
+
+### Smart Hint triple-click and start-to-end drag
+
+- Added Smart Hint triple-click (`smart_hint_triple_click`, default `A-S-enter`).
+- Added Smart Hint start-to-end smooth drag (`smart_hint_drag`, default `C-d`) with `DRAG` status badge feedback and `drag_button` support.
+
+## 2.3.27 - 2026-12-09
+
+### Documentation updates
+
+- Documented Smart Hint controls, `--debug-smart-hint`, Normal Mode active-window navigation, Linux/X11 AT-SPI environment setup, and recent release history across `README.md`, `warpd.1.md`, and `CHANGELOG.md`.
+
 ## 2.3.26 - 2026-12-09
 
 ### Smart Hint polish

@@ -12,6 +12,8 @@ A keyboard-driven mouse control tool for Linux/X11 with Smart Hint detection, pr
 
 本仓库基于原版 [warpd](https://github.com/rvaiya/warpd)，重点增强 Linux/X11 下的纯键盘鼠标控制体验。
 
+> **状态说明**：当前版本（`v2.3.29`）已作为**最终功能稳定版本**发布，功能集合已趋于完整，后续不再频繁更新（仅在出现严重缺陷时按需维护）。
+
 当前主要增强包括：
 
 - **Smart Hint**：优先使用 AT-SPI 识别真实可交互控件，失败时自动回退到 OpenCV。
@@ -197,6 +199,8 @@ smart_hint_mode: numeric
 smart_hint_auto_click: 0
 smart_hint_toggle_engine: tab
 smart_hint_refresh: C-r
+smart_hint_triple_click: A-S-enter
+smart_hint_drag: C-d
 window_center: w
 window_left: C-h
 window_down: C-j
@@ -256,13 +260,10 @@ warpd --smart-hint 2>&1 | tee /tmp/warpd-smart-hint.log
 - Wayland 受 compositor 安全模型限制，不包含在当前稳定 AppImage 目标中。
 - 多显示器热插拔仍受原 warpd 平台实现限制。
 
-## 后续计划（暂未实现）
+## 维护状态
 
-- Scroll Hint：仅在能够可靠识别真实滚动区域后再实现；不使用固定坐标或固定数量标签替代区域识别。
-- OCR 文字查找并跳转，后续再评估中英文识别、性能和 AppImage 体积。
-- 稳定 Hint 标签，让同一控件尽量保持可记忆的固定标签。
-- 简化元素操作：复制 accessibility 暴露的元素文字、截取元素矩形区域。
-- 简单声明式 Workflow：串联按键、点击和 Hint 选择；暂不引入完整 JS 平台。
+- 本仓库已于 `v2.3.29` 达到**最终稳定版本**，Linux/X11 下的 Smart Hint、Grid 二分定位、Normal Mode 窗口跳转、文本选择编辑与稳定 AppImage 均已完成并经实机验证。
+- 后续不再频繁迭代或新增大型特性（如 OCR、Scroll Hint、宏/Workflow 等重型功能），仅在出现影响可用性的严重问题时按需修复。
 
 ## 开发说明
 
@@ -286,6 +287,8 @@ warpd --smart-hint 2>&1 | tee /tmp/warpd-smart-hint.log
 ## Overview
 
 This repository is based on the original [warpd](https://github.com/rvaiya/warpd) and focuses on a keyboard-driven pointer workflow for Linux/X11.
+
+> **Maintenance status**: `v2.3.29` is the **final feature-complete stable release**. The repository is now in maintenance mode and will no longer receive frequent updates (critical bug fixes only if needed).
 
 Main additions in this fork:
 
@@ -472,6 +475,8 @@ smart_hint_mode: numeric
 smart_hint_auto_click: 0
 smart_hint_toggle_engine: tab
 smart_hint_refresh: C-r
+smart_hint_triple_click: A-S-enter
+smart_hint_drag: C-d
 window_center: w
 window_left: C-h
 window_down: C-j
@@ -531,13 +536,10 @@ A normal run either reports successful AT-SPI detection or automatically switche
 - Wayland remains constrained by compositor security rules and is not part of the current stable AppImage target.
 - Multi-monitor hotplugging remains subject to the original warpd platform limitation.
 
-## Roadmap (not implemented yet)
+## Maintenance status
 
-- Scroll Hint will return only after real scrollable regions can be identified reliably; fixed coordinates or a fixed number of labels will not substitute for region detection.
-- OCR text search and jump, after evaluating multilingual accuracy, performance and AppImage size.
-- Stable Hint labels so the same control can retain a memorable label.
-- Lightweight element actions for copying accessibility text and capturing an element rectangle.
-- Simple declarative workflows chaining keys, clicks and Hint selection; no full JavaScript platform for now.
+- `v2.3.29` marks the **final feature-complete stable release** for Linux/X11, covering Smart Hint (AT-SPI + OpenCV), Grid bisection, Normal Mode active-window navigation, text selection/editing, and the self-contained AppImage.
+- The repository will no longer receive frequent feature updates; heavier features (such as OCR, Scroll Hint, or macro/workflow engines) are intentionally omitted to keep the AppImage fast and lightweight.
 
 ## Development notes
 

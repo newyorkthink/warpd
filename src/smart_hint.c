@@ -412,6 +412,13 @@ static int hint_selection_loop(screen_t scr, struct hint *hints, size_t nr_hints
 					continue;
 				}
 
+				if (has_drag_start &&
+				    cmd.type != HINT_CMD_DRAG &&
+				    cmd.type != HINT_CMD_LEFT_CLICK &&
+				    cmd.type != HINT_CMD_SELECT) {
+					continue;
+				}
+
 				selected_copy = *selected;
 				has_selected_copy = 1;
 				action_mods = cmd.mods;
@@ -450,16 +457,14 @@ static int hint_selection_loop(screen_t scr, struct hint *hints, size_t nr_hints
 			hint_filter_apply(state);
 			hint_renderer_draw_state(state);
 
-			if (state->nr_matched == 1 &&
+			if (!has_drag_start &&
+			    state->nr_matched == 1 &&
 			    !(hint_mode == HINT_MODE_NUMERIC && last_input_was_letter)) {
 				selected_copy = state->matched[0];
 				has_selected_copy = 1;
 				action_mods = cmd.mods;
 				record_last_selected_hint(&state->matched[0], hint_mode, state);
-				if (has_drag_start)
-					rc = HINT_LOOP_DRAG;
-				else
-					rc = auto_click ? HINT_LOOP_LEFT_CLICK : HINT_LOOP_MOVE;
+				rc = auto_click ? HINT_LOOP_LEFT_CLICK : HINT_LOOP_MOVE;
 				break;
 			}
 		}
