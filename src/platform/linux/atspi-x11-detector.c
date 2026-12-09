@@ -653,6 +653,39 @@ static gboolean role_container(const gchar *role)
 	return FALSE;
 }
 
+static gboolean role_non_interactive_text(const gchar *role)
+{
+	static const gchar *roles[] = {
+		"static", "label", "text", "heading", "image", "graphic",
+		"separator", "status bar", "caption", "description value",
+		"description term", "blockquote", "code", "math", NULL,
+	};
+
+	if (!role)
+		return FALSE;
+	for (gint i = 0; roles[i]; i++)
+		if (g_ascii_strcasecmp(role, roles[i]) == 0)
+			return TRUE;
+	return FALSE;
+}
+
+static gboolean role_atomic_interactive(const gchar *role)
+{
+	static const gchar *roles[] = {
+		"push button", "button", "toggle button", "check box",
+		"radio button", "switch", "link", "menu item",
+		"check menu item", "radio menu item", "spin button",
+		"slider", "combo box", NULL,
+	};
+
+	if (!role)
+		return FALSE;
+	for (gint i = 0; roles[i]; i++)
+		if (g_ascii_strcasecmp(role, roles[i]) == 0)
+			return TRUE;
+	return FALSE;
+}
+
 static gboolean role_prunable_document(const gchar *role)
 {
 	if (!role)
@@ -698,14 +731,13 @@ static gboolean accessible_interactive(
 
 	if (role_interactive(role) || editable)
 		return TRUE;
-	if (role_container(role))
+	if (role_container(role) || role_non_interactive_text(role))
 		return FALSE;
 	if (has_action(accessible))
 		return TRUE;
 	states = atspi_accessible_get_state_set(accessible);
 	if (states) {
 		state_interactive = state_has(states, ATSPI_STATE_FOCUSABLE) ||
-		                    state_has(states, ATSPI_STATE_SELECTABLE) ||
 		                    state_has(states, ATSPI_STATE_EDITABLE);
 		g_object_unref(states);
 	}
@@ -823,6 +855,10 @@ static void collect_elements(
 			}
 		} else {
 			g_free(key);
+		}
+		if (role_atomic_interactive(role)) {
+			g_free(role);
+			return;
 		}
 	}
 	g_free(role);

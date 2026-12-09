@@ -89,7 +89,7 @@ static XftFont *get_font(const char *name, int height)
 }
 
 static int draw_text(Drawable drw, int x, int y, int w, int h,
-		     const char *fontname, const char *s)
+		     const char *fontname, const char *text_color, const char *s)
 {
 	XftDraw *xftdrw;
 	XftColor col;
@@ -102,7 +102,7 @@ static int draw_text(Drawable drw, int x, int y, int w, int h,
 	font = get_font(fontname, h - 3);
 	if (!font)
 		return -1;
-	col = parse_xft_color(fgcolor);
+	col = parse_xft_color(text_color);
 
 	xftdrw = XftDrawCreate(dpy, drw, DefaultVisual(dpy, DefaultScreen(dpy)),
 			       DefaultColormap(dpy, DefaultScreen(dpy)));
@@ -153,6 +153,12 @@ void do_hint_draw(struct screen *scr, Window win, struct hint *hints, size_t n, 
 			   .foreground = parse_xcolor(bgcolor, NULL),
 			   .fill_style = FillSolid,
 			   });
+	GC hgc = XCreateGC(dpy, DefaultRootWindow(dpy),
+			   GCForeground | GCFillStyle,
+			   &(XGCValues){
+			   .foreground = parse_xcolor(fgcolor, NULL),
+			   .fill_style = FillSolid,
+			   });
 
 	XSetForeground(dpy, gc, 0);
 	XFillRectangle(dpy, mask, gc, 0, 0, scr->w, scr->h);
@@ -160,36 +166,48 @@ void do_hint_draw(struct screen *scr, Window win, struct hint *hints, size_t n, 
 
 	XFillRectangle(dpy, buf, mgc, 0, 0, scr->w, scr->h);
 
-	for (i = 0; i < n; i++) {
-		struct hint *h = &hints[i];
-		struct hint grid_hint;
-		struct hint *draw_hint = h;
+	/* Draw non-highlighted hints first, then highlighted hints on top with inverted colors. */
+	for (int pass = 0; pass < 2; pass++) {
+		for (i = 0; i < n; i++) {
+			struct hint *h = &hints[i];
+			struct hint grid_hint;
+			struct hint *draw_hint = h;
+			int is_hl = h->highlighted ? 1 : 0;
 
-		/*
-		 * Grid labels keep the existing relative sizing from grid.c, but draw
-		 * slightly larger than ordinary hint boxes so a single key remains easy
-		 * to read on both light and dark application backgrounds.
-		 */
-		if (grid_label_overlay_active) {
-			int enlarged_w = (h->w * 4) / 3;
-			int enlarged_h = (h->h * 4) / 3;
+			if (is_hl != pass)
+				continue;
 
-			grid_hint = *h;
-			grid_hint.x -= (enlarged_w - h->w) / 2;
-			grid_hint.y -= (enlarged_h - h->h) / 2;
-			grid_hint.w = enlarged_w;
-			grid_hint.h = enlarged_h;
-			draw_hint = &grid_hint;
-		}
+			/*
+			 * Grid labels keep the existing relative sizing from grid.c, but draw
+			 * slightly larger than ordinary hint boxes so a single key remains easy
+			 * to read on both light and dark application backgrounds.
+			 */
+			if (grid_label_overlay_active) {
+				int enlarged_w = (h->w * 4) / 3;
+				int enlarged_h = (h->h * 4) / 3;
 
-		draw_rounded_rectangle(mask, gc,
+				grid_hint = *h;
+				grid_hint.x -= (enlarged_w - h->w) / 2;
+				grid_hint.y -= (enlarged_h - h->h) / 2;
+				grid_hint.w = enlarged_w;
+				grid_hint.h = enlarged_h;
+				draw_hint = &grid_hint;
+			}
+
+			draw_rounded_rectangle(mask, gc,
+					       draw_hint->x, draw_hint->y,
+					       draw_hint->w, draw_hint->h,
+					       border_radius);
+
+			XFillRectangle(dpy, buf, is_hl ? hgc : mgc,
 				       draw_hint->x, draw_hint->y,
-				       draw_hint->w, draw_hint->h,
-				       border_radius);
+				       draw_hint->w, draw_hint->h);
 
-		draw_text(buf, draw_hint->x, draw_hint->y,
-			  draw_hint->w, draw_hint->h,
-			  font_family, draw_hint->label);
+			draw_text(buf, draw_hint->x, draw_hint->y,
+				  draw_hint->w, draw_hint->h,
+				  font_family, is_hl ? bgcolor : fgcolor,
+				  draw_hint->label);
+		}
 	}
 
 	/* Expensive for large masks. */
@@ -202,6 +220,7 @@ void do_hint_draw(struct screen *scr, Window win, struct hint *hints, size_t n, 
 	XFreePixmap(dpy, mask);
 	XFreeGC(dpy, gc);
 	XFreeGC(dpy, mgc);
+	XFreeGC(dpy, hgc);
 }
 
 void x_hint_draw(struct screen *scr, struct hint *hints, size_t n)

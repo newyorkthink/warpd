@@ -75,6 +75,7 @@ static size_t generate_fullscreen_hints(screen_t scr, struct hint *hints)
 		for (j = 0; j < nr; j++) {
 			struct hint *hint = &hints[n++];
 
+			memset(hint, 0, sizeof(*hint));
 			hint->x = x;
 			hint->y = y;
 
@@ -212,6 +213,7 @@ static int sift()
 			size_t idx = (row * grid_sz) + col;
 
 			if (idx < chars_len) {
+				memset(&hints[n], 0, sizeof(hints[n]));
 				hints[n].x = x + (hint_sz + gap) * col;
 				hints[n].y = y + (hint_sz + gap) * row;
 
@@ -249,10 +251,13 @@ int hintspec_mode()
 
 	get_hint_size(scr, &w, &h);
 
-	while (scanf("%15s %d %d",
-		hints[n].label,
-		&hints[n].x,
-		&hints[n].y) == 3) {
+	while (n < MAX_HINTS) {
+		memset(&hints[n], 0, sizeof(hints[n]));
+		if (scanf("%15s %d %d",
+		          hints[n].label,
+		          &hints[n].x,
+		          &hints[n].y) != 3)
+			break;
 
 		hints[n].w = w;
 		hints[n].h = h;
@@ -302,6 +307,7 @@ int history_hint_mode()
 	get_hint_size(scr, &w, &h);
 
 	for (i = 0; i < n; i++) {
+		memset(&hints[i], 0, sizeof(hints[i]));
 		hints[i].w = w;
 		hints[i].h = h;
 

@@ -17,7 +17,7 @@ void screen_selection_mode()
 	}
 
 	for (i = 0; i < n; i++) {
-		struct hint hint;
+		struct hint hint = {0};
 		int w, h;
 		platform->screen_get_dimensions(screens[i], &w, &h);
 
