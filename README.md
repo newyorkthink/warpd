@@ -122,6 +122,8 @@ Linux/X11 下自动执行以下检测链：
 - `Shift+Enter`：右键点击高亮目标并退出
 - `Alt+Enter`：中键点击高亮目标并退出
 - `Ctrl+Shift+Enter`：双击高亮目标并退出
+- `Alt+Shift+Enter`：三击高亮目标并退出
+- `Ctrl+d`：将高亮目标设为拖拽起点，再选择目标标签完成起止拖拽（空筛选下按 `Backspace` 可取消起点选择）
 - `Ctrl+Enter`：左键点击高亮目标后自动重新检测（适合连续点击）
 - `Tab`：在 `Auto (AT-SPI)` 与 `OpenCV` 引擎之间手动切换
 - `Ctrl+r`：重新执行当前窗口元素检测
@@ -395,6 +397,8 @@ Default controls (`smart_hint_mode` defaults to `numeric`, supporting numeric la
 - `Shift+Enter`: right-click the highlighted target and exit
 - `Alt+Enter`: middle-click the highlighted target and exit
 - `Ctrl+Shift+Enter`: double-click the highlighted target and exit
+- `Alt+Shift+Enter`: triple-click the highlighted target and exit
+- `Ctrl+d`: set the highlighted hint as drag start, then select a target hint to drop (`Backspace` with empty filter cancels drag start)
 - `Ctrl+Enter`: left-click and immediately re-detect hints for chained clicks
 - `Tab`: toggle between `Auto (AT-SPI)` and `OpenCV`
 - `Ctrl+r`: re-run detection for the active window

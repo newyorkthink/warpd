@@ -25,6 +25,8 @@ typedef enum {
 	HINT_CMD_CLICK_REHINT,   /* Move to highlighted hint, left-click, and re-detect */
 	HINT_CMD_MIDDLE_CLICK,   /* Move to highlighted hint, middle-click, and exit */
 	HINT_CMD_DOUBLE_CLICK,   /* Move to highlighted hint, double-click, and exit */
+	HINT_CMD_TRIPLE_CLICK,   /* Move to highlighted hint, triple-click, and exit */
+	HINT_CMD_DRAG,           /* Pick drag start hint or confirm drag drop target */
 	HINT_CMD_NEXT,           /* Highlight next matching hint */
 	HINT_CMD_PREV,           /* Highlight previous matching hint */
 	HINT_CMD_TOGGLE_ENGINE,  /* Toggle detection engine (Auto <-> OpenCV) */

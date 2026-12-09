@@ -145,8 +145,12 @@ void hint_renderer_draw_state(hint_state_t *state)
 			struct hint badge;
 			memset(&badge, 0, sizeof(badge));
 
-			const char *eng = state->is_opencv_result ? "OpenCV" : "AT-SPI";
-			const char *eng_short = state->is_opencv_result ? "O" : "A";
+			const char *eng = state->drag_picking_target
+				? "DRAG"
+				: (state->is_opencv_result ? "OpenCV" : "AT-SPI");
+			const char *eng_short = state->drag_picking_target
+				? "D"
+				: (state->is_opencv_result ? "O" : "A");
 			if (state->text_filter[0] && state->num_filter[0]) {
 				snprintf(badge.label, sizeof(badge.label), "%.1s:%.8s#%.4s",
 				         eng_short, state->text_filter, state->num_filter);

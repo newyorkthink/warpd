@@ -50,6 +50,7 @@ typedef struct {
 	hint_mode_type_t mode;       /* Numeric or alphabetic mode */
 	int is_opencv_result;        /* True if detection was OpenCV-based */
 	int labels_regenerated;      /* True if labels were reassigned */
+	int drag_picking_target;     /* True when drag start is chosen and picking drop target */
 
 	/* Screen reference for sorting */
 	screen_t screen;             /* Current screen for center-based sorting */

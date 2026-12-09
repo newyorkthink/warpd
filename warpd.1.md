@@ -125,6 +125,8 @@ Default smart hint bindings:
 - _S-enter_: right-click the highlighted hint and exit
 - _A-enter_: middle-click the highlighted hint and exit
 - _C-S-enter_: double-click the highlighted hint and exit
+- _A-S-enter_: triple-click the highlighted hint and exit
+- _C-d_: pick the highlighted hint as drag start, then select a target hint to drop
 - _C-enter_: left-click the highlighted hint and immediately re-detect hints
 - _tab_: toggle detection engine between Auto (AT-SPI) and OpenCV
 - _C-r_: re-run element detection

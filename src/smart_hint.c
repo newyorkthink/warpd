@@ -167,6 +167,21 @@ static struct hint *convert_elements_to_hints(struct ui_detection_result *result
 /**
  * Move mouse to hint position
  */
+static void get_hint_target_point(const struct hint *h, int *out_x, int *out_y)
+{
+	*out_x = h->has_target ? h->target_x : (h->x + h->w / 2);
+	*out_y = h->has_target ? h->target_y : (h->y + h->h / 2);
+}
+
+static void sleep_ms(int ms)
+{
+#ifdef _WIN32
+	Sleep((DWORD)ms);
+#else
+	usleep((useconds_t)ms * 1000);
+#endif
+}
+
 static void navigate_to_hint(struct hint *h, screen_t scr)
 {
 	if (!h) {
@@ -175,11 +190,46 @@ static void navigate_to_hint(struct hint *h, screen_t scr)
 
 	hint_renderer_clear(scr);
 
-	int nx = h->has_target ? h->target_x : (h->x + h->w / 2);
-	int ny = h->has_target ? h->target_y : (h->y + h->h / 2);
+	int nx, ny;
+	get_hint_target_point(h, &nx, &ny);
 
 	platform->mouse_move(scr, nx + 1, ny + 1);
 	platform->mouse_move(scr, nx, ny);
+}
+
+static void perform_smooth_drag(screen_t scr, const struct hint *start, const struct hint *end)
+{
+	if (!start || !end)
+		return;
+
+	int sx, sy, ex, ey;
+	get_hint_target_point(start, &sx, &sy);
+	get_hint_target_point(end, &ex, &ey);
+
+	platform->mouse_move(scr, sx + 1, sy + 1);
+	platform->mouse_move(scr, sx, sy);
+
+	if (sx == ex && sy == ey)
+		return;
+
+	int drag_btn = config_get_int("drag_button");
+	if (drag_btn <= 0)
+		drag_btn = 1;
+
+	sleep_ms(20);
+	platform->mouse_down(drag_btn);
+	sleep_ms(40);
+
+	const int steps = 12;
+	for (int i = 1; i <= steps; i++) {
+		int cx = sx + ((ex - sx) * i) / steps;
+		int cy = sy + ((ey - sy) * i) / steps;
+		platform->mouse_move(scr, cx, cy);
+		sleep_ms(12);
+	}
+
+	sleep_ms(60);
+	platform->mouse_up(drag_btn);
 }
 
 /**
@@ -193,6 +243,8 @@ enum {
 	HINT_LOOP_CLICK_REHINT = 3,
 	HINT_LOOP_MIDDLE_CLICK = 6,
 	HINT_LOOP_DOUBLE_CLICK = 7,
+	HINT_LOOP_TRIPLE_CLICK = 8,
+	HINT_LOOP_DRAG = 9,
 	HINT_LOOP_TOGGLE_ENGINE = 4,
 	HINT_LOOP_REFRESH = 5,
 };
@@ -257,6 +309,8 @@ static int hint_selection_loop(screen_t scr, struct hint *hints, size_t nr_hints
 	int last_input_was_letter = 0;
 	struct hint selected_copy = {0};
 	int has_selected_copy = 0;
+	struct hint drag_start_copy = {0};
+	int has_drag_start = 0;
 	uint8_t action_mods = 0;
 
 	/* Setup input */
@@ -271,6 +325,8 @@ static int hint_selection_loop(screen_t scr, struct hint *hints, size_t nr_hints
 		"smart_hint_click_rehint",
 		"smart_hint_middle_click",
 		"smart_hint_double_click",
+		"smart_hint_triple_click",
+		"smart_hint_drag",
 		"smart_hint_next",
 		"smart_hint_prev",
 		"smart_hint_toggle_engine",
@@ -315,10 +371,23 @@ static int hint_selection_loop(screen_t scr, struct hint *hints, size_t nr_hints
 				has_selected_copy = 1;
 				action_mods = cmd.mods;
 				record_last_selected_hint(&state->matched[0], hint_mode, state);
-				rc = auto_click ? HINT_LOOP_LEFT_CLICK : HINT_LOOP_MOVE;
+				if (has_drag_start)
+					rc = HINT_LOOP_DRAG;
+				else
+					rc = auto_click ? HINT_LOOP_LEFT_CLICK : HINT_LOOP_MOVE;
 				break;
 			}
 
+			continue;
+		}
+
+		/* Undo with empty filters while picking drag target cancels drag-start selection */
+		if (has_drag_start &&
+		    (cmd.type == HINT_CMD_UNDO || cmd.type == HINT_CMD_UNDO_ALL) &&
+		    !hint_state_has_filters(state)) {
+			has_drag_start = 0;
+			state->drag_picking_target = 0;
+			hint_renderer_draw_state(state);
 			continue;
 		}
 
@@ -332,12 +401,25 @@ static int hint_selection_loop(screen_t scr, struct hint *hints, size_t nr_hints
 			} else if (cmd.type == HINT_CMD_REFRESH) {
 				rc = HINT_LOOP_REFRESH;
 			} else if (selected) {
+				if (cmd.type == HINT_CMD_DRAG && !has_drag_start) {
+					drag_start_copy = *selected;
+					has_drag_start = 1;
+					state->drag_picking_target = 1;
+					last_input_was_letter = 0;
+					hint_state_reset_filters(state);
+					hint_filter_apply(state);
+					hint_renderer_draw_state(state);
+					continue;
+				}
+
 				selected_copy = *selected;
 				has_selected_copy = 1;
 				action_mods = cmd.mods;
 				record_last_selected_hint(selected, hint_mode, state);
 
-				if (cmd.type == HINT_CMD_LEFT_CLICK)
+				if (has_drag_start)
+					rc = HINT_LOOP_DRAG;
+				else if (cmd.type == HINT_CMD_LEFT_CLICK)
 					rc = HINT_LOOP_LEFT_CLICK;
 				else if (cmd.type == HINT_CMD_RIGHT_CLICK)
 					rc = HINT_LOOP_RIGHT_CLICK;
@@ -347,6 +429,8 @@ static int hint_selection_loop(screen_t scr, struct hint *hints, size_t nr_hints
 					rc = HINT_LOOP_MIDDLE_CLICK;
 				else if (cmd.type == HINT_CMD_DOUBLE_CLICK)
 					rc = HINT_LOOP_DOUBLE_CLICK;
+				else if (cmd.type == HINT_CMD_TRIPLE_CLICK)
+					rc = HINT_LOOP_TRIPLE_CLICK;
 				else
 					rc = HINT_LOOP_MOVE;
 			} else {
@@ -372,7 +456,10 @@ static int hint_selection_loop(screen_t scr, struct hint *hints, size_t nr_hints
 				has_selected_copy = 1;
 				action_mods = cmd.mods;
 				record_last_selected_hint(&state->matched[0], hint_mode, state);
-				rc = auto_click ? HINT_LOOP_LEFT_CLICK : HINT_LOOP_MOVE;
+				if (has_drag_start)
+					rc = HINT_LOOP_DRAG;
+				else
+					rc = auto_click ? HINT_LOOP_LEFT_CLICK : HINT_LOOP_MOVE;
 				break;
 			}
 		}
@@ -381,6 +468,7 @@ static int hint_selection_loop(screen_t scr, struct hint *hints, size_t nr_hints
 	int allow_click = 1;
 	if (rc == HINT_LOOP_LEFT_CLICK || rc == HINT_LOOP_RIGHT_CLICK ||
 	    rc == HINT_LOOP_MIDDLE_CLICK || rc == HINT_LOOP_DOUBLE_CLICK ||
+	    rc == HINT_LOOP_TRIPLE_CLICK || rc == HINT_LOOP_DRAG ||
 	    rc == HINT_LOOP_CLICK_REHINT) {
 		allow_click = wait_mods_release(action_mods);
 		if (!allow_click) {
@@ -395,7 +483,11 @@ static int hint_selection_loop(screen_t scr, struct hint *hints, size_t nr_hints
 	platform->mouse_show();
 	platform->commit();
 
-	if (has_selected_copy) {
+	if (has_selected_copy && rc == HINT_LOOP_DRAG && has_drag_start && allow_click) {
+		hint_renderer_clear(scr);
+		perform_smooth_drag(scr, &drag_start_copy, &selected_copy);
+		smart_hint_suppress_click = 1;
+	} else if (has_selected_copy) {
 		navigate_to_hint(&selected_copy, scr);
 		if (allow_click && (rc == HINT_LOOP_LEFT_CLICK || rc == HINT_LOOP_CLICK_REHINT)) {
 #ifdef _WIN32
@@ -425,18 +517,21 @@ static int hint_selection_loop(screen_t scr, struct hint *hints, size_t nr_hints
 			platform->mouse_up(2);
 			smart_hint_suppress_click = 1;
 		} else if (allow_click && rc == HINT_LOOP_DOUBLE_CLICK) {
-#ifdef _WIN32
-			Sleep(10);
-#else
-			usleep(10000);
-#endif
+			sleep_ms(10);
 			platform->mouse_down(1);
 			platform->mouse_up(1);
-#ifdef _WIN32
-			Sleep(40);
-#else
-			usleep(40000);
-#endif
+			sleep_ms(40);
+			platform->mouse_down(1);
+			platform->mouse_up(1);
+			smart_hint_suppress_click = 1;
+		} else if (allow_click && rc == HINT_LOOP_TRIPLE_CLICK) {
+			sleep_ms(10);
+			platform->mouse_down(1);
+			platform->mouse_up(1);
+			sleep_ms(40);
+			platform->mouse_down(1);
+			platform->mouse_up(1);
+			sleep_ms(40);
 			platform->mouse_down(1);
 			platform->mouse_up(1);
 			smart_hint_suppress_click = 1;
@@ -607,7 +702,8 @@ int smart_hint_mode(void)
 		}
 
 		if (rc == HINT_LOOP_LEFT_CLICK || rc == HINT_LOOP_RIGHT_CLICK ||
-		    rc == HINT_LOOP_MIDDLE_CLICK || rc == HINT_LOOP_DOUBLE_CLICK) {
+		    rc == HINT_LOOP_MIDDLE_CLICK || rc == HINT_LOOP_DOUBLE_CLICK ||
+		    rc == HINT_LOOP_TRIPLE_CLICK || rc == HINT_LOOP_DRAG) {
 			external_shortcut_exit_requested = 1;
 			final_rc = 0;
 			break;

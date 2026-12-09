@@ -116,6 +116,8 @@ static struct {
 	{ "smart_hint_click_rehint", "C-enter", "Move to highlighted hint, left-click, and re-detect hints.", OPT_KEY },
 	{ "smart_hint_middle_click", "A-enter", "Move to highlighted hint, middle-click, and exit.", OPT_KEY },
 	{ "smart_hint_double_click", "C-S-enter", "Move to highlighted hint, double-click, and exit.", OPT_KEY },
+	{ "smart_hint_triple_click", "A-S-enter", "Move to highlighted hint, triple-click, and exit.", OPT_KEY },
+	{ "smart_hint_drag", "C-d", "Pick highlighted hint as drag start, then select target hint to drop.", OPT_KEY },
 	{ "smart_hint_next", "down C-n", "Highlight next matching hint in smart hint mode.", OPT_KEY },
 	{ "smart_hint_prev", "up C-p", "Highlight previous matching hint in smart hint mode.", OPT_KEY },
 	{ "smart_hint_toggle_engine", "tab", "Toggle Smart Hint detection engine between Auto and OpenCV.", OPT_KEY },

@@ -46,9 +46,19 @@ hint_command_t hint_input_parse(struct input_event *ev, hint_state_t *state)
 		return cmd;
 	}
 
-	/* Check direct click / select commands */
+	/* Check direct click / drag / select commands (most-specific modifiers first) */
+	if (config_input_match(ev, "smart_hint_triple_click")) {
+		cmd.type = HINT_CMD_TRIPLE_CLICK;
+		return cmd;
+	}
+
 	if (config_input_match(ev, "smart_hint_double_click")) {
 		cmd.type = HINT_CMD_DOUBLE_CLICK;
+		return cmd;
+	}
+
+	if (config_input_match(ev, "smart_hint_drag")) {
+		cmd.type = HINT_CMD_DRAG;
 		return cmd;
 	}
 
@@ -158,6 +168,8 @@ int hint_input_execute(hint_command_t cmd, hint_state_t *state, struct hint **se
 	case HINT_CMD_RIGHT_CLICK:
 	case HINT_CMD_MIDDLE_CLICK:
 	case HINT_CMD_DOUBLE_CLICK:
+	case HINT_CMD_TRIPLE_CLICK:
+	case HINT_CMD_DRAG:
 	case HINT_CMD_CLICK_REHINT:
 		/* Select currently highlighted hint */
 		if (state->nr_matched > 0 &&
