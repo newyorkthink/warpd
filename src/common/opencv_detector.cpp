@@ -228,7 +228,7 @@ std::vector<cv::Rect> detect_rectangles(const cv::Mat &img)
     const int min_area = std::max(configured_min_area, 220);
     const int min_width = std::max(configured_min_width, 14);
     const int min_height = std::max(configured_min_height, 14);
-    const int max_elements = std::min(config_get_int("ui_max_elements"), 48);
+    const int max_elements = std::min(config_get_int("ui_max_elements"), 80);
 
     fprintf(
         stderr,
@@ -244,8 +244,23 @@ std::vector<cv::Rect> detect_rectangles(const cv::Mat &img)
     else
         gray = img.clone();
 
-    cv::GaussianBlur(gray, blurred, cv::Size(3, 3), 0);
-    cv::Canny(blurred, edges, 60, 170);
+    /*
+     * Dark-theme and flat modern UIs often use subtle gray borders (delta 15-35).
+     * Apply CLAHE local contrast enhancement with adaptive Canny thresholds on
+     * dark surfaces so low-contrast controls remain detectable without flooding
+     * light themes with noise.
+     */
+    const double mean_luma = cv::mean(gray)[0];
+    if (mean_luma < 95.0) {
+        cv::Mat enhanced;
+        cv::Ptr<cv::CLAHE> clahe = cv::createCLAHE(2.5, cv::Size(8, 8));
+        clahe->apply(gray, enhanced);
+        cv::GaussianBlur(enhanced, blurred, cv::Size(3, 3), 0);
+        cv::Canny(blurred, edges, 32, 96);
+    } else {
+        cv::GaussianBlur(gray, blurred, cv::Size(3, 3), 0);
+        cv::Canny(blurred, edges, 45, 135);
+    }
 
     /* Join small gaps in rounded control borders without heavily merging text. */
     cv::morphologyEx(

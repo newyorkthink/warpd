@@ -52,20 +52,38 @@ static XftFont *get_font(const char *name, int height)
 	char xftname[256];
 	int h;
 
-	if (!strcmp(cached_name, name) &&
+	if (!name)
+		return NULL;
+
+	if (font && !strcmp(cached_name, name) &&
 		    cached_height == height)
 		return font;
 
-	strcpy(cached_name, name);
+	if (font) {
+		XftFontClose(dpy, font);
+		font = NULL;
+	}
+
+	snprintf(cached_name, sizeof cached_name, "%s", name);
 	cached_height = height;
 
-	h = height;
-	do {
-		snprintf(xftname, sizeof xftname, "%s:pixelsize=%d", name, h);
-		font = XftFontOpenName(dpy, DefaultScreen(dpy), xftname);
+	h = height > 0 ? height : 1;
+	while (h >= 1) {
+		XftFont *candidate;
 
+		snprintf(xftname, sizeof xftname, "%s:pixelsize=%d", name, h);
+		candidate = XftFontOpenName(dpy, DefaultScreen(dpy), xftname);
+		if (!candidate)
+			break;
+
+		if (candidate->height <= height || h == 1) {
+			font = candidate;
+			break;
+		}
+
+		XftFontClose(dpy, candidate);
 		h--;
-	} while (font->height > height);
+	}
 
 	return font;
 }
@@ -82,6 +100,8 @@ static int draw_text(Drawable drw, int x, int y, int w, int h,
 	int font_height;
 
 	font = get_font(fontname, h - 3);
+	if (!font)
+		return -1;
 	col = parse_xft_color(fgcolor);
 
 	xftdrw = XftDrawCreate(dpy, drw, DefaultVisual(dpy, DefaultScreen(dpy)),
@@ -95,6 +115,10 @@ static int draw_text(Drawable drw, int x, int y, int w, int h,
 
 	XftDrawStringUtf8(xftdrw, &col, font, x, y, (FcChar8 *)s,
 			  strlen(s));
+
+	XftDrawDestroy(xftdrw);
+	XftColorFree(dpy, DefaultVisual(dpy, DefaultScreen(dpy)),
+		     DefaultColormap(dpy, DefaultScreen(dpy)), &col);
 
 	return 0;
 }

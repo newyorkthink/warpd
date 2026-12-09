@@ -203,36 +203,41 @@ void remove_overlapping_elements(struct ui_detection_result *result)
             int hint_j_x = elem_j->x;
             int hint_j_y = elem_j->y;
 
-            /* Check distance between hint positions */
+            /* Also compare element centers for nested wrapper deduplication */
+            int center_i_x = elem_i->x + elem_i->w / 2;
+            int center_i_y = elem_i->y + elem_i->h / 2;
+            int center_j_x = elem_j->x + elem_j->w / 2;
+            int center_j_y = elem_j->y + elem_j->h / 2;
+
             double distance = calculate_distance(hint_i_x, hint_i_y, hint_j_x, hint_j_y);
+            double center_dist = calculate_distance(center_i_x, center_i_y, center_j_x, center_j_y);
 
+            int conflict = 0;
             if (distance < distance_threshold) {
-                /* Hints are too close, remove one */
-                int area_i = elem_i->w * elem_i->h;
-                int area_j = elem_j->w * elem_j->h;
-
-                if (area_i < area_j) {
-                    keep[i] = 0;
-                } else {
-                    keep[j] = 0;
-                }
+                conflict = 1;
             } else {
-                /* Check hint overlap areas */
                 struct ui_element hint_i = {hint_i_x, hint_i_y, hint_w, hint_h, NULL, NULL};
                 struct ui_element hint_j = {hint_j_x, hint_j_y, hint_w, hint_h, NULL, NULL};
+                double hint_overlap = calculate_overlap_ratio(&hint_i, &hint_j);
 
-                double overlap = calculate_overlap_ratio(&hint_i, &hint_j);
+                if (hint_overlap > area_threshold) {
+                    conflict = 1;
+                } else if (center_dist < distance_threshold &&
+                           calculate_overlap_ratio(elem_i, elem_j) >= 0.85) {
+                    conflict = 1;
+                }
+            }
 
-                if (overlap > area_threshold) {
-                    /* Hints overlap significantly, remove one */
-                    int area_i = elem_i->w * elem_i->h;
-                    int area_j = elem_j->w * elem_j->h;
+            if (conflict) {
+                /* Prefer keeping the smaller, more specific interactive control */
+                long long area_i = (long long)elem_i->w * (long long)elem_i->h;
+                long long area_j = (long long)elem_j->w * (long long)elem_j->h;
 
-                    if (area_i < area_j) {
-                        keep[i] = 0;
-                    } else {
-                        keep[j] = 0;
-                    }
+                if (area_i > area_j) {
+                    keep[i] = 0;
+                    break;
+                } else {
+                    keep[j] = 0;
                 }
             }
         }

@@ -91,17 +91,42 @@ static struct hint *convert_elements_to_hints(struct ui_detection_result *result
 		/* Convert absolute coordinates to screen-relative coordinates */
 		int rel_x = element->x - screen_x;
 		int rel_y = element->y - screen_y;
+		int elem_w = element->w > 0 ? element->w : hint_w;
+		int elem_h = element->h > 0 ? element->h : hint_h;
 
-		/* Skip elements that are outside the current screen bounds */
-		if (rel_x < 0 || rel_y < 0 || 
+		/* Skip elements completely outside the current screen bounds */
+		if (rel_x + elem_w <= 0 || rel_y + elem_h <= 0 ||
 		    rel_x >= screen_w || rel_y >= screen_h) {
 			continue;
 		}
 
-		hints[valid_count].x = rel_x;
-		hints[valid_count].y = rel_y;
+		/* Compute visible clipped bounds and target the element center */
+		int vis_left = rel_x < 0 ? 0 : rel_x;
+		int vis_top = rel_y < 0 ? 0 : rel_y;
+		int vis_right = (rel_x + elem_w) > screen_w ? screen_w : (rel_x + elem_w);
+		int vis_bottom = (rel_y + elem_h) > screen_h ? screen_h : (rel_y + elem_h);
+		int target_x = (vis_left + vis_right) / 2;
+		int target_y = (vis_top + vis_bottom) / 2;
+
+		/* Clamp hint label box inside screen bounds */
+		int label_x = vis_left;
+		int label_y = vis_top;
+		if (label_x + hint_w > screen_w)
+			label_x = screen_w - hint_w;
+		if (label_y + hint_h > screen_h)
+			label_y = screen_h - hint_h;
+		if (label_x < 0)
+			label_x = 0;
+		if (label_y < 0)
+			label_y = 0;
+
+		hints[valid_count].x = label_x;
+		hints[valid_count].y = label_y;
 		hints[valid_count].w = hint_w;
 		hints[valid_count].h = hint_h;
+		hints[valid_count].target_x = target_x;
+		hints[valid_count].target_y = target_y;
+		hints[valid_count].has_target = 1;
 		hints[valid_count].original_index = i;
 		hints[valid_count].highlighted = 0;
 
@@ -150,8 +175,8 @@ static void navigate_to_hint(struct hint *h, screen_t scr)
 
 	hint_renderer_clear(scr);
 
-	int nx = h->x + h->w / 2;
-	int ny = h->y + h->h / 2;
+	int nx = h->has_target ? h->target_x : (h->x + h->w / 2);
+	int ny = h->has_target ? h->target_y : (h->y + h->h / 2);
 
 	platform->mouse_move(scr, nx + 1, ny + 1);
 	platform->mouse_move(scr, nx, ny);
@@ -160,7 +185,7 @@ static void navigate_to_hint(struct hint *h, screen_t scr)
 /**
  * Interactive hint selection loop
  */
-static int hint_selection_loop(screen_t scr, struct hint *hints, size_t nr_hints)
+static int hint_selection_loop(screen_t scr, struct hint *hints, size_t nr_hints, int is_opencv)
 {
 	if (nr_hints == 0) {
 		fprintf(stderr, "No hints available\n");
@@ -171,15 +196,6 @@ static int hint_selection_loop(screen_t scr, struct hint *hints, size_t nr_hints
 	const char *mode = config_get("smart_hint_mode");
 	hint_mode_type_t hint_mode = (strcmp(mode, "numeric") == 0) ?
 	                              HINT_MODE_NUMERIC : HINT_MODE_ALPHABETIC;
-
-	/* Check if OpenCV result */
-	int is_opencv = 1;
-	for (size_t i = 0; i < nr_hints; i++) {
-		if (hints[i].element_name != NULL) {
-			is_opencv = 0;
-			break;
-		}
-	}
 
 	/* Create state */
 	hint_state_t *state = hint_state_create(hints, nr_hints, hint_mode, is_opencv, scr);
@@ -206,8 +222,6 @@ static int hint_selection_loop(screen_t scr, struct hint *hints, size_t nr_hints
 		"hint_undo",
 	};
 	config_input_whitelist(keys, sizeof keys / sizeof keys[0]);
-
-	size_t prev_matched = state->nr_matched;
 
 	/* Main input loop */
 	while (1) {
@@ -263,7 +277,6 @@ static int hint_selection_loop(screen_t scr, struct hint *hints, size_t nr_hints
 				break;
 			}
 
-			prev_matched = state->nr_matched;
 			continue;
 		}
 
@@ -291,7 +304,6 @@ static int hint_selection_loop(screen_t scr, struct hint *hints, size_t nr_hints
 
 		/* Re-filter and render after undo operations */
 		if (cmd.type == HINT_CMD_UNDO || cmd.type == HINT_CMD_UNDO_ALL) {
-			size_t before_filter = state->nr_matched;
 			hint_filter_apply(state);
 			hint_renderer_draw_state(state);
 
@@ -311,7 +323,6 @@ static int hint_selection_loop(screen_t scr, struct hint *hints, size_t nr_hints
 				break;
 			}
 
-			prev_matched = state->nr_matched;
 		}
 	}
 
@@ -373,13 +384,17 @@ int smart_hint_mode(void)
 		return -1;
 	}
 
-	/* Keep drawing animated cursor while detection runs */
+	const char *loading_cursor_path = config_get("cursor_image_loading");
+	int animate_loading = (loading_cursor_path && loading_cursor_path[0] != '\0');
+
+	/* Keep drawing animated cursor while detection runs (avoid unnecessary X11 redraws) */
 	while (!detector_thread_is_done(thread)) {
-		/* Redraw message and animated cursor */
-		platform->mouse_get_position(&scr, &mx, &my);
-		show_message(scr, "Detecting...", hint_h);
-		draw_loading_cursor(scr, mx, my);
-		platform->commit();
+		if (animate_loading) {
+			platform->mouse_get_position(&scr, &mx, &my);
+			show_message(scr, "Detecting...", hint_h);
+			draw_loading_cursor(scr, mx, my);
+			platform->commit();
+		}
 
 		/* Sleep to avoid excessive CPU usage (~60 FPS) */
 #ifdef _WIN32
@@ -451,7 +466,7 @@ int smart_hint_mode(void)
 	}
 
 	/* Run hint selection */
-	int rc = hint_selection_loop(scr, hint_array, hint_count);
+	int rc = hint_selection_loop(scr, hint_array, hint_count, is_opencv);
 
 	/* Cleanup */
 	for (size_t i = 0; i < hint_count; i++) {

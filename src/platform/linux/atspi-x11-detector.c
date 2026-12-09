@@ -47,6 +47,9 @@ typedef struct {
 	gint min_width;
 	gint min_height;
 	gint min_area;
+	gint min_visible_area;
+	gint64 deadline_us;
+	gboolean timed_out;
 } CollectContext;
 
 static gchar *read_trimmed_file(const gchar *path)
@@ -173,7 +176,7 @@ static gboolean names_equal(const gchar *left, const gchar *right)
 	       g_ascii_strcasecmp(left, right) == 0;
 }
 
-static gchar *x11_text_property(Window window, const char *name)
+static gchar *x11_text_property(Display *xdpy, Window window, const char *name)
 {
 	Atom property;
 	Atom actual_type = None;
@@ -183,11 +186,11 @@ static gchar *x11_text_property(Window window, const char *name)
 	unsigned char *data = NULL;
 	gchar *result = NULL;
 
-	property = XInternAtom(dpy, name, True);
+	property = XInternAtom(xdpy, name, True);
 	if (property == None)
 		return NULL;
 	if (XGetWindowProperty(
-		dpy, window, property, 0, 4096, False, AnyPropertyType,
+		xdpy, window, property, 0, 4096, False, AnyPropertyType,
 		&actual_type, &actual_format, &count, &remaining, &data) == Success &&
 	    data && actual_format == 8 && count > 0)
 		result = g_strndup((const gchar *)data, count);
@@ -196,7 +199,7 @@ static gchar *x11_text_property(Window window, const char *name)
 	return result;
 }
 
-static guint x11_window_pid(Window window)
+static guint x11_window_pid(Display *xdpy, Window window)
 {
 	Atom property;
 	Atom actual_type = None;
@@ -206,11 +209,11 @@ static guint x11_window_pid(Window window)
 	unsigned char *data = NULL;
 	guint pid = 0;
 
-	property = XInternAtom(dpy, "_NET_WM_PID", True);
+	property = XInternAtom(xdpy, "_NET_WM_PID", True);
 	if (property == None)
 		return 0;
 	if (XGetWindowProperty(
-		dpy, window, property, 0, 1, False, XA_CARDINAL,
+		xdpy, window, property, 0, 1, False, XA_CARDINAL,
 		&actual_type, &actual_format, &count, &remaining, &data) == Success &&
 	    data && actual_format == 32 && count == 1)
 		pid = (guint)(*(unsigned long *)data);
@@ -221,6 +224,7 @@ static guint x11_window_pid(Window window)
 
 static gboolean x11_target_read(X11Target *target)
 {
+	Display *local_dpy;
 	Window root;
 	Window child = None;
 	Atom property;
@@ -234,38 +238,44 @@ static gboolean x11_target_read(X11Target *target)
 	char *legacy_title = NULL;
 
 	memset(target, 0, sizeof(*target));
-	if (!dpy)
+	local_dpy = XOpenDisplay(NULL);
+	if (!local_dpy)
 		return FALSE;
-	root = DefaultRootWindow(dpy);
-	property = XInternAtom(dpy, "_NET_ACTIVE_WINDOW", True);
-	if (property == None)
+	root = DefaultRootWindow(local_dpy);
+	property = XInternAtom(local_dpy, "_NET_ACTIVE_WINDOW", True);
+	if (property == None) {
+		XCloseDisplay(local_dpy);
 		return FALSE;
+	}
 	if (XGetWindowProperty(
-		dpy, root, property, 0, 1, False, XA_WINDOW,
+		local_dpy, root, property, 0, 1, False, XA_WINDOW,
 		&actual_type, &actual_format, &count, &remaining, &data) != Success ||
 	    !data || actual_format != 32 || count != 1) {
 		if (data)
 			XFree(data);
+		XCloseDisplay(local_dpy);
 		return FALSE;
 	}
 	target->xid = *(Window *)data;
 	XFree(data);
-	if (target->xid == None || target->xid == root)
+	if (target->xid == None || target->xid == root) {
+		XCloseDisplay(local_dpy);
 		return FALSE;
+	}
 
-	target->pid = x11_window_pid(target->xid);
+	target->pid = x11_window_pid(local_dpy, target->xid);
 	target->process_name = proc_comm(target->pid);
 	target->exe_name = proc_exe_name(target->pid);
-	target->title = x11_text_property(target->xid, "_NET_WM_NAME");
+	target->title = x11_text_property(local_dpy, target->xid, "_NET_WM_NAME");
 	if ((!target->title || !*target->title) &&
-	    XFetchName(dpy, target->xid, &legacy_title)) {
+	    XFetchName(local_dpy, target->xid, &legacy_title)) {
 		g_free(target->title);
 		target->title = g_strdup(legacy_title);
 		XFree(legacy_title);
 	}
 
 	memset(&class_hint, 0, sizeof(class_hint));
-	if (XGetClassHint(dpy, target->xid, &class_hint)) {
+	if (XGetClassHint(local_dpy, target->xid, &class_hint)) {
 		target->wm_class = g_strdup_printf(
 		    "%s %s",
 		    class_hint.res_name ? class_hint.res_name : "",
@@ -276,16 +286,17 @@ static gboolean x11_target_read(X11Target *target)
 			XFree(class_hint.res_class);
 	}
 
-	if (XGetWindowAttributes(dpy, target->xid, &attributes)) {
+	if (XGetWindowAttributes(local_dpy, target->xid, &attributes)) {
 		target->w = attributes.width;
 		target->h = attributes.height;
 		if (!XTranslateCoordinates(
-			dpy, target->xid, root, 0, 0,
+			local_dpy, target->xid, root, 0, 0,
 			&target->x, &target->y, &child)) {
 			target->x = attributes.x;
 			target->y = attributes.y;
 		}
 	}
+	XCloseDisplay(local_dpy);
 	return TRUE;
 }
 
@@ -592,27 +603,28 @@ static AtspiAccessible *match_atspi_window(void)
 	return best;
 }
 
-static gboolean element_visible(AtspiAccessible *accessible)
+static gboolean element_showing(AtspiAccessible *accessible)
 {
 	AtspiStateSet *states = atspi_accessible_get_state_set(accessible);
-	gboolean visible;
+	gboolean showing;
 
 	if (!states)
-		return TRUE;
-	visible = state_has(states, ATSPI_STATE_SHOWING) ||
-	          state_has(states, ATSPI_STATE_VISIBLE);
+		return FALSE;
+	showing = state_has(states, ATSPI_STATE_SHOWING) &&
+	          !state_has(states, ATSPI_STATE_DEFUNCT) &&
+	          !state_has(states, ATSPI_STATE_ICONIFIED);
 	g_object_unref(states);
-	return visible;
+	return showing;
 }
 
 static gboolean role_interactive(const gchar *role)
 {
 	static const gchar *roles[] = {
 		"push button", "button", "toggle button", "check box",
-		"radio button", "link", "entry", "password text",
+		"radio button", "switch", "link", "entry", "password text",
 		"combo box", "menu item", "check menu item", "radio menu item",
-		"page tab", "spin button", "slider", "scroll bar",
-		"tree item", "list item", "table cell", NULL,
+		"page tab", "tab", "spin button", "slider", "scroll bar",
+		"tree item", "list item", "table cell", "icon", NULL,
 	};
 
 	if (!role)
@@ -626,9 +638,11 @@ static gboolean role_interactive(const gchar *role)
 static gboolean role_container(const gchar *role)
 {
 	static const gchar *roles[] = {
-		"application", "frame", "dialog", "panel", "section",
+		"application", "frame", "window", "dialog", "panel", "section",
 		"html container", "document web", "document frame", "paragraph",
-		"filler", "grouping", "scroll pane", NULL,
+		"filler", "grouping", "scroll pane", "tool bar", "menu bar",
+		"page tab list", "list", "tree", "table", "layered pane",
+		"split pane", "viewport", NULL,
 	};
 
 	if (!role)
@@ -639,14 +653,24 @@ static gboolean role_container(const gchar *role)
 	return FALSE;
 }
 
+static gboolean role_prunable_document(const gchar *role)
+{
+	if (!role)
+		return FALSE;
+	return g_ascii_strcasecmp(role, "document web") == 0 ||
+	       g_ascii_strcasecmp(role, "document frame") == 0;
+}
+
 static gboolean has_action(AtspiAccessible *accessible)
 {
 	AtspiAction *action = atspi_accessible_get_action(accessible);
+	gint n_actions = 0;
 
 	if (!action)
 		return FALSE;
+	n_actions = atspi_action_get_n_actions(action, NULL);
 	g_object_unref(action);
-	return TRUE;
+	return n_actions > 0;
 }
 
 static gboolean has_editable_text(AtspiAccessible *accessible)
@@ -662,16 +686,22 @@ static gboolean has_editable_text(AtspiAccessible *accessible)
 
 static gboolean accessible_interactive(
     AtspiAccessible *accessible,
-    const gchar *role)
+    const gchar *role,
+    gboolean *out_editable)
 {
 	AtspiStateSet *states;
+	gboolean editable = has_editable_text(accessible);
 	gboolean state_interactive = FALSE;
 
-	if (role_interactive(role) || has_action(accessible) ||
-	    has_editable_text(accessible))
+	if (out_editable)
+		*out_editable = editable;
+
+	if (role_interactive(role) || editable)
 		return TRUE;
 	if (role_container(role))
 		return FALSE;
+	if (has_action(accessible))
+		return TRUE;
 	states = atspi_accessible_get_state_set(accessible);
 	if (states) {
 		state_interactive = state_has(states, ATSPI_STATE_FOCUSABLE) ||
@@ -682,19 +712,39 @@ static gboolean accessible_interactive(
 	return state_interactive;
 }
 
-static gboolean overlaps_window(
+static gint64 visible_window_area(
     const CollectContext *context,
     gint x, gint y, gint w, gint h)
 {
+	gint left;
+	gint top;
 	gint right;
 	gint bottom;
 
 	if (context->win_w <= 0 || context->win_h <= 0)
-		return TRUE;
+		return (gint64)w * h;
+	left = MAX(x, context->win_x);
+	top = MAX(y, context->win_y);
 	right = MIN(x + w, context->win_x + context->win_w);
 	bottom = MIN(y + h, context->win_y + context->win_h);
-	return right > MAX(x, context->win_x) &&
-	       bottom > MAX(y, context->win_y);
+	if (right <= left || bottom <= top)
+		return 0;
+	return (gint64)(right - left) * (bottom - top);
+}
+
+static gboolean is_oversized_wrapper(
+    const CollectContext *context,
+    gint w, gint h,
+    gboolean editable)
+{
+	gint64 win_area;
+	gint64 elem_area;
+
+	if (editable || context->win_w <= 0 || context->win_h <= 0)
+		return FALSE;
+	win_area = (gint64)context->win_w * context->win_h;
+	elem_area = (gint64)w * h;
+	return win_area > 0 && elem_area * 100 >= win_area * 60;
 }
 
 static char *copy_glib_text(gchar *text, const char *fallback)
@@ -718,19 +768,35 @@ static void collect_elements(
 	gint x, y, w, h;
 	gint child_count;
 	gchar *role;
-	gboolean visible;
+	gboolean showing;
+	gboolean editable = FALSE;
+	gint64 vis_area;
 
 	if (!node || depth > context->max_depth ||
 	    (gint)context->elements->len >= context->max_elements)
 		return;
 
-	visible = element_visible(node);
-	accessible_rect(node, &x, &y, &w, &h);
+	if (context->deadline_us > 0 && g_get_monotonic_time() >= context->deadline_us) {
+		context->timed_out = TRUE;
+		return;
+	}
+
+	showing = element_showing(node);
 	role = atspi_accessible_get_role_name(node, NULL);
-	if (visible && w >= context->min_width && h >= context->min_height &&
+
+	/* Never descend into hidden background document trees (e.g. inactive browser tabs). */
+	if (depth > 0 && !showing && role_prunable_document(role)) {
+		g_free(role);
+		return;
+	}
+
+	accessible_rect(node, &x, &y, &w, &h);
+	vis_area = visible_window_area(context, x, y, w, h);
+	if (showing && w >= context->min_width && h >= context->min_height &&
 	    (gint64)w * h >= context->min_area &&
-	    overlaps_window(context, x, y, w, h) &&
-	    accessible_interactive(node, role)) {
+	    vis_area >= context->min_visible_area &&
+	    accessible_interactive(node, role, &editable) &&
+	    !is_oversized_wrapper(context, w, h, editable)) {
 		gchar *key = g_strdup_printf("%d:%d:%d:%d", x, y, w, h);
 
 		if (!g_hash_table_contains(context->seen, key)) {
@@ -765,7 +831,8 @@ static void collect_elements(
 	for (gint i = 0; i < child_count; i++) {
 		AtspiAccessible *child;
 
-		if ((gint)context->elements->len >= context->max_elements)
+		if ((gint)context->elements->len >= context->max_elements ||
+		    context->timed_out)
 			break;
 		child = atspi_accessible_get_child_at_index(node, i, NULL);
 		if (child) {
@@ -815,11 +882,23 @@ struct ui_detection_result *atspi_x11_detect_ui_elements(void)
 	context.min_width = MAX(config_get_int("ui_min_width"), 3);
 	context.min_height = MAX(config_get_int("ui_min_height"), 3);
 	context.min_area = MAX(config_get_int("ui_min_area"), 16);
+	context.min_visible_area = MAX(config_get_int("ui_min_visible_area"), 16);
+	{
+		gint timeout_ms = config_get_int("ui_detection_timeout");
+		if (timeout_ms > 0)
+			context.deadline_us =
+			    g_get_monotonic_time() + ((gint64)timeout_ms * 1000);
+	}
 	accessible_rect(
 	    window,
 	    &context.win_x, &context.win_y,
 	    &context.win_w, &context.win_h);
 	collect_elements(window, 0, &context);
+	if (context.timed_out) {
+		fprintf(stderr,
+		        "AT-SPI: traversal reached ui_detection_timeout with %u element(s)\n",
+		        context.elements->len);
+	}
 	g_object_unref(window);
 
 	if (context.elements->len == 0) {

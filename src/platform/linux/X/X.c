@@ -305,6 +305,7 @@ void x_monitor_file(const char *path)
 
 void x_init(struct platform *platform)
 {
+	XInitThreads();
 	dpy = XOpenDisplay(NULL);
 	if (!dpy) {
 		fprintf(stderr, "Could not connect to X server\n");

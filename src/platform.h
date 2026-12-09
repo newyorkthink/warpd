@@ -37,6 +37,10 @@ struct hint {
 	int w;
 	int h;
 
+	int target_x;
+	int target_y;
+	int has_target;
+
 	char label[16];
 	char *element_name;
 	int original_index;

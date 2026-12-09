@@ -70,10 +70,10 @@ static cv::Mat ximage_to_mat(XImage *ximg)
 /**
  * Read the EWMH active window selected by the window manager.
  */
-static Window get_active_window_x11()
+static Window get_active_window_x11(Display *xdpy)
 {
-    Window root = DefaultRootWindow(dpy);
-    Atom property = XInternAtom(dpy, "_NET_ACTIVE_WINDOW", True);
+    Window root = DefaultRootWindow(xdpy);
+    Atom property = XInternAtom(xdpy, "_NET_ACTIVE_WINDOW", True);
     if (property == None)
         return None;
 
@@ -84,7 +84,7 @@ static Window get_active_window_x11()
     unsigned char *data = NULL;
 
     int status = XGetWindowProperty(
-        dpy, root, property, 0, 1, False, XA_WINDOW,
+        xdpy, root, property, 0, 1, False, XA_WINDOW,
         &actual_type, &actual_format, &item_count, &bytes_after, &data);
 
     Window active = None;
@@ -100,13 +100,13 @@ static Window get_active_window_x11()
 /**
  * Capture a specific X11 window and record its absolute screen offset.
  */
-static cv::Mat capture_window_x11(Window window, int offset_x, int offset_y,
+static cv::Mat capture_window_x11(Display *xdpy, Window window, int offset_x, int offset_y,
                                   int width, int height, const char *scope)
 {
     if (width <= 1 || height <= 1)
         return cv::Mat();
 
-    XImage *ximg = XGetImage(dpy, window, 0, 0, width, height,
+    XImage *ximg = XGetImage(xdpy, window, 0, 0, width, height,
                              AllPlanes, ZPixmap);
     if (!ximg)
         return cv::Mat();
@@ -124,35 +124,40 @@ static cv::Mat capture_window_x11(Window window, int offset_x, int offset_y,
 }
 
 /**
- * Capture the current active X11 window. Fall back to the full root window when
- * the window manager does not expose a valid _NET_ACTIVE_WINDOW.
+ * Capture the current active X11 window using a dedicated X11 connection so
+ * background detection never races with the main UI thread.
  */
 static cv::Mat capture_screenshot_x11()
 {
-    Window root = DefaultRootWindow(dpy);
+    Display *local_dpy = XOpenDisplay(NULL);
+    if (!local_dpy)
+        return cv::Mat();
+
+    Window root = DefaultRootWindow(local_dpy);
     capture_offset_x = 0;
     capture_offset_y = 0;
     capture_scope = "full screen";
 
-    Window active = get_active_window_x11();
+    Window active = get_active_window_x11(local_dpy);
     if (active != None && active != root) {
         XWindowAttributes attrs;
-        if (XGetWindowAttributes(dpy, active, &attrs) &&
+        if (XGetWindowAttributes(local_dpy, active, &attrs) &&
             attrs.map_state == IsViewable && attrs.width > 1 && attrs.height > 1) {
             int root_x = 0;
             int root_y = 0;
             Window child = None;
 
-            if (XTranslateCoordinates(dpy, active, root, 0, 0,
+            if (XTranslateCoordinates(local_dpy, active, root, 0, 0,
                                       &root_x, &root_y, &child)) {
                 cv::Mat active_image = capture_window_x11(
-                    active, root_x, root_y, attrs.width, attrs.height,
+                    local_dpy, active, root_x, root_y, attrs.width, attrs.height,
                     "active window");
 
                 if (!active_image.empty()) {
                     fprintf(stderr,
                             "OpenCV: Capturing active X11 window at (%d,%d), size %dx%d\n",
                             root_x, root_y, attrs.width, attrs.height);
+                    XCloseDisplay(local_dpy);
                     return active_image;
                 }
             }
@@ -160,15 +165,20 @@ static cv::Mat capture_screenshot_x11()
     }
 
     XWindowAttributes root_attrs;
-    if (!XGetWindowAttributes(dpy, root, &root_attrs))
+    if (!XGetWindowAttributes(local_dpy, root, &root_attrs)) {
+        XCloseDisplay(local_dpy);
         return cv::Mat();
+    }
 
     fprintf(stderr,
             "OpenCV: Active window unavailable; falling back to full screen %dx%d\n",
             root_attrs.width, root_attrs.height);
 
-    return capture_window_x11(root, 0, 0, root_attrs.width, root_attrs.height,
-                              "full screen");
+    cv::Mat full_image = capture_window_x11(
+        local_dpy, root, 0, 0, root_attrs.width, root_attrs.height,
+        "full screen");
+    XCloseDisplay(local_dpy);
+    return full_image;
 }
 #endif
 
@@ -323,7 +333,7 @@ struct ui_detection_result *opencv_detect_ui_elements(void)
 #endif
             result->elements[i].w = rects[i].width;
             result->elements[i].h = rects[i].height;
-            result->elements[i].name = strdup("UI Element");
+            result->elements[i].name = NULL;
             result->elements[i].role = strdup("button");
         }
 
