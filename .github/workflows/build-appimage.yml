@@ -323,7 +323,7 @@ jobs:
 
           desktop-file-validate warpd.desktop
 
-      - name: Package AppImage and checksum
+      - name: Package AppImage
         run: |
           set -euo pipefail
           wget -q \
@@ -344,17 +344,13 @@ jobs:
           generated="$(find . -maxdepth 1 -type f -name 'warpd*.AppImage' -print -quit)"
           test -n "$generated"
 
-          output="warpd-${VERSION}-x86_64.AppImage"
+          output="warpd.AppImage"
           if [ "$(basename "$generated")" != "$output" ]; then
             mv -- "$generated" "$output"
           fi
 
           chmod +x "$output"
-          checksum="$output.sha256"
-          sha256sum "$output" > "$checksum"
-
           echo "APPIMAGE_PATH=$output" >> "$GITHUB_ENV"
-          echo "CHECKSUM_PATH=$checksum" >> "$GITHUB_ENV"
 
       - name: Verify bundled runtime
         run: |
@@ -401,17 +397,14 @@ jobs:
             exit 1
           fi
 
-          sha256sum -c "$CHECKSUM_PATH"
           file "$APPIMAGE_PATH"
           du -h "$APPIMAGE_PATH"
 
       - name: Upload stable artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: warpd-${{ env.VERSION }}-x86_64
-          path: |
-            ${{ env.APPIMAGE_PATH }}
-            ${{ env.CHECKSUM_PATH }}
+          name: warpd-AppImage
+          path: ${{ env.APPIMAGE_PATH }}
           if-no-files-found: error
           retention-days: 30
 
@@ -433,21 +426,20 @@ jobs:
           - Bundled OpenCV, xclip, GTK3 edit dialog and Fcitx5 GTK3 runtime.
           - X11 PRIMARY selection support for the insert/edit workflow.
           - Generic desktop shortcuts can pass through active warpd X11 modes when they are not bound by warpd.
-          - SHA-256 checksum included.
 
           See CHANGELOG.md for project history.
           EOF_NOTES
           )"
 
           if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" "$APPIMAGE_PATH" "$CHECKSUM_PATH" --clobber
+            gh release upload "$tag" "$APPIMAGE_PATH" --clobber
             gh release edit "$tag" \
               --target "$GITHUB_SHA" \
               --title "$title" \
               --notes "$notes" \
               --latest
           else
-            gh release create "$tag" "$APPIMAGE_PATH" "$CHECKSUM_PATH" \
+            gh release create "$tag" "$APPIMAGE_PATH" \
               --target "$GITHUB_SHA" \
               --title "$title" \
               --notes "$notes" \

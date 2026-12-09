@@ -117,6 +117,7 @@ static void print_usage()
 		"  --hint                      Start warpd in hint mode and exit after the end of the session.\n"
 		"  --hint2                     Start warpd in two pass hint mode and exit after the end of the session.\n"
 		"  --smart-hint                Start warpd in smart hint mode and exit after the end of the session.\n"
+		"  --debug-smart-hint          Run one smart hint detection pass and print detected elements to stdout.\n"
 		"  --normal                    Start warpd in normal mode and exit after the end of the session.\n"
 		"  --grid                      Start warpd in hint grid and exit after the end of the session.\n"
 		"  --screen                    Start warpd in screen selection mode and exit after the end of the session.\n"
@@ -143,6 +144,7 @@ static int x_flag = -1;
 static int y_flag = -1;
 static int record_flag = 0;
 static int mode = 0;
+static int debug_smart_hint_flag = 0;
 
 /* Platform entry points. */
 int oneshot_main(struct platform *_platform)
@@ -155,6 +157,7 @@ int oneshot_main(struct platform *_platform)
 	init_mouse();
 	init_hints();
 
+	smart_hint_suppress_click = 0;
 	platform->mouse_get_position(&scr, NULL, NULL);
 	if (x_flag == -1 && y_flag == -1) {
 		if (drag_flag)
@@ -169,10 +172,17 @@ int oneshot_main(struct platform *_platform)
 		platform->mouse_move(scr, x_flag, y_flag);
 	}
 
-	if (click_flag)
+	if (click_flag && !smart_hint_suppress_click)
 		platform->mouse_click(click_flag);
 
 	return ret;
+}
+
+static int debug_smart_hint_main(struct platform *_platform)
+{
+	platform = _platform;
+	parse_config(config_path);
+	return smart_hint_debug();
 }
 
 int daemon_main(struct platform *_platform)
@@ -224,6 +234,7 @@ int main(int argc, char *argv[])
 		{"normal", no_argument, NULL, 259},
 		{"hint2", no_argument, NULL, 261},
 		{"smart-hint", no_argument, NULL, 269},
+		{"debug-smart-hint", no_argument, NULL, 270},
 		{"history", no_argument, NULL, 262},
 		{"list-options", no_argument, NULL, 260},
 		{"oneshot", no_argument, NULL, 263},
@@ -277,6 +288,9 @@ int main(int argc, char *argv[])
 			case 269:
 				mode = MODE_SMART_HINT;
 				break;
+			case 270:
+				debug_smart_hint_flag = 1;
+				break;
 			case 263:
 				if (!mode)
 					mode = MODE_NORMAL;
@@ -303,6 +317,11 @@ int main(int argc, char *argv[])
 			case '?':
 				return -1;
 		}
+	}
+
+	if (debug_smart_hint_flag) {
+		platform_run(debug_smart_hint_main);
+		return 0;
 	}
 
 	if (mode || oneshot_flag) {

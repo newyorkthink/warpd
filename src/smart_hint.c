@@ -185,31 +185,77 @@ static void navigate_to_hint(struct hint *h, screen_t scr)
 /**
  * Interactive hint selection loop
  */
+enum {
+	HINT_LOOP_CANCEL = -1,
+	HINT_LOOP_MOVE = 0,
+	HINT_LOOP_LEFT_CLICK = 1,
+	HINT_LOOP_RIGHT_CLICK = 2,
+	HINT_LOOP_CLICK_REHINT = 3,
+	HINT_LOOP_TOGGLE_ENGINE = 4,
+	HINT_LOOP_REFRESH = 5,
+};
+
+static void record_last_selected_hint(struct hint *h, hint_mode_type_t hint_mode, const hint_state_t *state)
+{
+	if (hint_mode == HINT_MODE_NUMERIC) {
+		snprintf(s_last_selected_hint, sizeof(s_last_selected_hint),
+		         "%d", h->original_index + 1);
+	} else {
+		strncpy(s_last_selected_hint, state->num_filter,
+		        sizeof(s_last_selected_hint) - 1);
+		s_last_selected_hint[sizeof(s_last_selected_hint) - 1] = '\0';
+	}
+}
+
+int smart_hint_suppress_click = 0;
+
+static int wait_mods_release(uint8_t mods)
+{
+	if (!mods)
+		return 1;
+
+	for (int i = 0; i < 100; i++) {
+		struct input_event *ev = platform->input_next_event(20);
+		if (!ev)
+			continue;
+		if (ev->pressed && config_input_match(ev, "exit"))
+			return 0;
+		if (!ev->pressed && ev->mods == 0)
+			return 1;
+	}
+
+	return 0;
+}
+
 static int hint_selection_loop(screen_t scr, struct hint *hints, size_t nr_hints, int is_opencv)
 {
 	if (nr_hints == 0) {
 		fprintf(stderr, "No hints available\n");
-		return -1;
+		return HINT_LOOP_CANCEL;
 	}
 
 	/* Determine mode */
 	const char *mode = config_get("smart_hint_mode");
 	hint_mode_type_t hint_mode = (strcmp(mode, "numeric") == 0) ?
 	                              HINT_MODE_NUMERIC : HINT_MODE_ALPHABETIC;
+	int auto_click = config_get_int("smart_hint_auto_click");
 
 	/* Create state */
 	hint_state_t *state = hint_state_create(hints, nr_hints, hint_mode, is_opencv, scr);
 	if (!state) {
 		fprintf(stderr, "Failed to create hint state\n");
-		return -1;
+		return HINT_LOOP_CANCEL;
 	}
 
 	/* Apply initial filter (shows all hints) */
 	hint_filter_apply(state);
 	hint_renderer_draw_state(state);
 
-	int rc = 0;
+	int rc = HINT_LOOP_MOVE;
 	int last_input_was_letter = 0;
+	struct hint selected_copy = {0};
+	int has_selected_copy = 0;
+	uint8_t action_mods = 0;
 
 	/* Setup input */
 	platform->input_grab_keyboard();
@@ -218,6 +264,11 @@ static int hint_selection_loop(screen_t scr, struct hint *hints, size_t nr_hints
 	const char *keys[] = {
 		"exit",
 		"smart_hint_select",
+		"smart_hint_left_click",
+		"smart_hint_right_click",
+		"smart_hint_click_rehint",
+		"smart_hint_toggle_engine",
+		"smart_hint_refresh",
 		"hint_undo_all",
 		"hint_undo",
 	};
@@ -235,45 +286,29 @@ static int hint_selection_loop(screen_t scr, struct hint *hints, size_t nr_hints
 
 		/* Handle special case: filter character input */
 		if (cmd.type == HINT_CMD_FILTER_CHAR) {
-			/* Apply filter character */
 			int append_success = hint_state_append_filter(state, cmd.filter_char, cmd.is_letter);
-			if (!append_success) {
-				/* Buffer full or OpenCV text filter - ignore input */
+			if (!append_success)
 				continue;
-			}
 			last_input_was_letter = cmd.is_letter;
 
-			/* Filter and check result */
 			int filter_result = hint_filter_apply(state);
-			
-			/* If filter rejected the change (would result in 0 matches), skip rendering */
-			if (filter_result == -1) {
-				/* Filter function already reverted the state */
+			if (filter_result == -1)
 				continue;
-			}
-			
-			/* If labels were regenerated, clear numeric filter */
+
 			if (filter_result == 1) {
 				hint_state_reset_num_filter(state);
 				fprintf(stderr, "DEBUG: Labels regenerated, cleared num_buf\n");
 			}
 
-			/* Render updated hints */
 			hint_renderer_draw_state(state);
 
 			/* Auto-select if single match (but not during text filtering in numeric mode) */
 			if (state->nr_matched == 1 &&
 			    !(hint_mode == HINT_MODE_NUMERIC && last_input_was_letter)) {
-				struct hint *h = &state->matched[0];
-				navigate_to_hint(h, scr);
-
-				if (hint_mode == HINT_MODE_NUMERIC) {
-					snprintf(s_last_selected_hint, sizeof(s_last_selected_hint),
-					         "%d", h->original_index + 1);
-				} else {
-					strncpy(s_last_selected_hint, state->num_filter,
-					        sizeof(s_last_selected_hint) - 1);
-				}
+				selected_copy = state->matched[0];
+				has_selected_copy = 1;
+				record_last_selected_hint(&state->matched[0], hint_mode, state);
+				rc = auto_click ? HINT_LOOP_LEFT_CLICK : HINT_LOOP_MOVE;
 				break;
 			}
 
@@ -285,19 +320,26 @@ static int hint_selection_loop(screen_t scr, struct hint *hints, size_t nr_hints
 		int should_exit = hint_input_execute(cmd, state, &selected);
 
 		if (should_exit) {
-			if (selected) {
-				/* Navigate to selected hint */
-				navigate_to_hint(selected, scr);
+			if (cmd.type == HINT_CMD_TOGGLE_ENGINE) {
+				rc = HINT_LOOP_TOGGLE_ENGINE;
+			} else if (cmd.type == HINT_CMD_REFRESH) {
+				rc = HINT_LOOP_REFRESH;
+			} else if (selected) {
+				selected_copy = *selected;
+				has_selected_copy = 1;
+				action_mods = cmd.mods;
+				record_last_selected_hint(selected, hint_mode, state);
 
-				if (hint_mode == HINT_MODE_NUMERIC) {
-					snprintf(s_last_selected_hint, sizeof(s_last_selected_hint),
-					         "%d", selected->original_index + 1);
-				} else {
-					strncpy(s_last_selected_hint, state->num_filter,
-					        sizeof(s_last_selected_hint) - 1);
-				}
+				if (cmd.type == HINT_CMD_LEFT_CLICK)
+					rc = HINT_LOOP_LEFT_CLICK;
+				else if (cmd.type == HINT_CMD_RIGHT_CLICK)
+					rc = HINT_LOOP_RIGHT_CLICK;
+				else if (cmd.type == HINT_CMD_CLICK_REHINT)
+					rc = HINT_LOOP_CLICK_REHINT;
+				else
+					rc = HINT_LOOP_MOVE;
 			} else {
-				rc = -1; /* Exit without selection */
+				rc = HINT_LOOP_CANCEL;
 			}
 			break;
 		}
@@ -307,30 +349,54 @@ static int hint_selection_loop(screen_t scr, struct hint *hints, size_t nr_hints
 			hint_filter_apply(state);
 			hint_renderer_draw_state(state);
 
-			/* Check for auto-select after undo */
 			if (state->nr_matched == 1 &&
 			    !(hint_mode == HINT_MODE_NUMERIC && last_input_was_letter)) {
-				struct hint *h = &state->matched[0];
-				navigate_to_hint(h, scr);
-
-				if (hint_mode == HINT_MODE_NUMERIC) {
-					snprintf(s_last_selected_hint, sizeof(s_last_selected_hint),
-					         "%d", h->original_index + 1);
-				} else {
-					strncpy(s_last_selected_hint, state->num_filter,
-					        sizeof(s_last_selected_hint) - 1);
-				}
+				selected_copy = state->matched[0];
+				has_selected_copy = 1;
+				record_last_selected_hint(&state->matched[0], hint_mode, state);
+				rc = auto_click ? HINT_LOOP_LEFT_CLICK : HINT_LOOP_MOVE;
 				break;
 			}
-
 		}
 	}
 
-	/* Cleanup */
+	int allow_click = 1;
+	if (rc == HINT_LOOP_LEFT_CLICK || rc == HINT_LOOP_RIGHT_CLICK || rc == HINT_LOOP_CLICK_REHINT) {
+		allow_click = wait_mods_release(action_mods);
+		if (!allow_click) {
+			smart_hint_suppress_click = 1;
+			rc = HINT_LOOP_MOVE;
+		}
+	}
+
+	/* Cleanup overlay and release keyboard before sending synthetic mouse click */
 	platform->input_ungrab_keyboard();
 	hint_renderer_clear(scr);
 	platform->mouse_show();
 	platform->commit();
+
+	if (has_selected_copy) {
+		navigate_to_hint(&selected_copy, scr);
+		if (allow_click && (rc == HINT_LOOP_LEFT_CLICK || rc == HINT_LOOP_CLICK_REHINT)) {
+#ifdef _WIN32
+			Sleep(10);
+#else
+			usleep(10000);
+#endif
+			platform->mouse_down(1);
+			platform->mouse_up(1);
+			smart_hint_suppress_click = 1;
+		} else if (allow_click && rc == HINT_LOOP_RIGHT_CLICK) {
+#ifdef _WIN32
+			Sleep(10);
+#else
+			usleep(10000);
+#endif
+			platform->mouse_down(3);
+			platform->mouse_up(3);
+			smart_hint_suppress_click = 1;
+		}
+	}
 
 	hint_state_destroy(state);
 
@@ -348,132 +414,207 @@ int smart_hint_mode(void)
 		return -1;
 	}
 
-	/* Get current screen info */
-	screen_t scr;
-	platform->mouse_get_position(&scr, NULL, NULL);
+	smart_hint_suppress_click = 0;
+	int detector_mode = 0; /* 0 = Auto (AT-SPI -> OpenCV), 1 = OpenCV */
+	if (platform->set_ui_detector_mode)
+		platform->set_ui_detector_mode(detector_mode);
 
-	int hint_w, hint_h;
-	get_hint_size(scr, &hint_w, &hint_h);
+	int final_rc = 0;
 
-	platform->mouse_hide();
+	while (1) {
+		/* Get current screen info */
+		screen_t scr;
+		platform->mouse_get_position(&scr, NULL, NULL);
 
-	show_message(scr, "Detecting...", hint_h);
+		int hint_w, hint_h;
+		get_hint_size(scr, &hint_w, &hint_h);
 
-	int mx, my;
-	platform->mouse_get_position(&scr, &mx, &my);
-	draw_loading_cursor(scr, mx, my);
-	platform->commit();
+		const char *detect_msg = (detector_mode == 1) ? "Detecting (OpenCV)..." : "Detecting...";
 
-	/* Lock keyboard during detection */
-	platform->input_grab_keyboard();
+		platform->mouse_hide();
+		show_message(scr, detect_msg, hint_h);
 
-	/* Start detection in background thread */
-	detector_thread_t *thread = detector_thread_create();
-	if (!thread) {
-		fprintf(stderr, "Failed to create detection thread\n");
-		platform->input_ungrab_keyboard();
-		platform->mouse_show();
-		return -1;
-	}
-
-	if (detector_thread_start(thread) != 0) {
-		fprintf(stderr, "Failed to start detection thread\n");
-		detector_thread_destroy(thread);
-		platform->input_ungrab_keyboard();
-		platform->mouse_show();
-		return -1;
-	}
-
-	const char *loading_cursor_path = config_get("cursor_image_loading");
-	int animate_loading = (loading_cursor_path && loading_cursor_path[0] != '\0');
-
-	/* Keep drawing animated cursor while detection runs (avoid unnecessary X11 redraws) */
-	while (!detector_thread_is_done(thread)) {
-		if (animate_loading) {
-			platform->mouse_get_position(&scr, &mx, &my);
-			show_message(scr, "Detecting...", hint_h);
-			draw_loading_cursor(scr, mx, my);
-			platform->commit();
-		}
-
-		/* Sleep to avoid excessive CPU usage (~60 FPS) */
-#ifdef _WIN32
-		Sleep(16);
-#else
-		usleep(16000);
-#endif
-	}
-
-	/* Wait for thread and get result */
-	struct ui_detection_result *result = detector_thread_join(thread);
-
-	/* Unlock keyboard */
-	platform->input_ungrab_keyboard();
-
-	platform->screen_clear(scr);
-	platform->commit();
-
-	platform->mouse_show();
-
-	if (!result) {
-		fprintf(stderr, "Failed to detect UI elements\n");
-		return -1;
-	}
-
-	/* Handle detection errors */
-	if (result->error != 0) {
-		fprintf(stderr, "Detection error: %s\n", result->error_msg);
-		platform->free_ui_elements(result);
-		return -1;
-	}
-
-	/* Get screen offset for coordinate conversion */
-	int screen_x = 0, screen_y = 0;
-	int screen_w, screen_h;
-	if (platform->screen_get_offset) {
-		platform->screen_get_offset(scr, &screen_x, &screen_y);
-	}
-	platform->screen_get_dimensions(scr, &screen_w, &screen_h);
-
-	/* Convert elements to hints (converting absolute to screen-relative coordinates) */
-	size_t hint_count = 0;
-	int is_opencv = 0;
-	struct hint *hint_array = convert_elements_to_hints(result, hint_w, hint_h,
-	                                                      screen_x, screen_y,
-	                                                      screen_w, screen_h,
-	                                                      &hint_count, &is_opencv);
-
-	/* Free detection result (we've copied what we need) */
-	platform->free_ui_elements(result);
-
-	if (!hint_array || hint_count == 0) {
-		fprintf(stderr, "No interactive elements found\n");
-		show_message(scr, "No elements found", hint_h);
-
-		/* Wait a moment so user can see the message */
-		#ifdef _WIN32
-			Sleep(1000);
-		#else
-			usleep(1000000);
-		#endif
-
-		platform->screen_clear(scr);
+		int mx, my;
+		platform->mouse_get_position(&scr, &mx, &my);
+		draw_loading_cursor(scr, mx, my);
 		platform->commit();
 
-		if (hint_array)
-			free(hint_array);
-		return -1;
+		/* Lock keyboard during detection */
+		platform->input_grab_keyboard();
+
+		detector_thread_t *thread = detector_thread_create();
+		if (!thread) {
+			fprintf(stderr, "Failed to create detection thread\n");
+			platform->input_ungrab_keyboard();
+			platform->mouse_show();
+			final_rc = -1;
+			break;
+		}
+
+		if (detector_thread_start(thread) != 0) {
+			fprintf(stderr, "Failed to start detection thread\n");
+			detector_thread_destroy(thread);
+			platform->input_ungrab_keyboard();
+			platform->mouse_show();
+			final_rc = -1;
+			break;
+		}
+
+		const char *loading_cursor_path = config_get("cursor_image_loading");
+		int animate_loading = (loading_cursor_path && loading_cursor_path[0] != '\0');
+
+		while (!detector_thread_is_done(thread)) {
+			if (animate_loading) {
+				platform->mouse_get_position(&scr, &mx, &my);
+				show_message(scr, detect_msg, hint_h);
+				draw_loading_cursor(scr, mx, my);
+				platform->commit();
+			}
+
+#ifdef _WIN32
+			Sleep(16);
+#else
+			usleep(16000);
+#endif
+		}
+
+		struct ui_detection_result *result = detector_thread_join(thread);
+
+		platform->input_ungrab_keyboard();
+		platform->screen_clear(scr);
+		platform->commit();
+		platform->mouse_show();
+
+		if (!result) {
+			fprintf(stderr, "Failed to detect UI elements\n");
+			final_rc = -1;
+			break;
+		}
+
+		if (result->error != 0) {
+			fprintf(stderr, "Detection error: %s\n", result->error_msg);
+			platform->free_ui_elements(result);
+			final_rc = -1;
+			break;
+		}
+
+		int screen_x = 0, screen_y = 0;
+		int screen_w, screen_h;
+		if (platform->screen_get_offset)
+			platform->screen_get_offset(scr, &screen_x, &screen_y);
+		platform->screen_get_dimensions(scr, &screen_w, &screen_h);
+
+		size_t hint_count = 0;
+		int is_opencv = 0;
+		struct hint *hint_array = convert_elements_to_hints(result, hint_w, hint_h,
+		                                                      screen_x, screen_y,
+		                                                      screen_w, screen_h,
+		                                                      &hint_count, &is_opencv);
+
+		platform->free_ui_elements(result);
+
+		if (!hint_array || hint_count == 0) {
+			fprintf(stderr, "No interactive elements found\n");
+			show_message(scr, "No elements found", hint_h);
+
+#ifdef _WIN32
+			Sleep(1000);
+#else
+			usleep(1000000);
+#endif
+
+			platform->screen_clear(scr);
+			platform->commit();
+
+			if (hint_array)
+				free(hint_array);
+			final_rc = -1;
+			break;
+		}
+
+		int rc = hint_selection_loop(scr, hint_array, hint_count, is_opencv);
+
+		for (size_t i = 0; i < hint_count; i++) {
+			if (hint_array[i].element_name)
+				free(hint_array[i].element_name);
+		}
+		free(hint_array);
+
+		if (rc == HINT_LOOP_TOGGLE_ENGINE) {
+			detector_mode = (detector_mode == 1) ? 0 : 1;
+			if (platform->set_ui_detector_mode)
+				platform->set_ui_detector_mode(detector_mode);
+			continue;
+		}
+
+		if (rc == HINT_LOOP_REFRESH) {
+			continue;
+		}
+
+		if (rc == HINT_LOOP_CLICK_REHINT) {
+#ifdef _WIN32
+			Sleep(120);
+#else
+			usleep(120000);
+#endif
+			continue;
+		}
+
+		if (rc == HINT_LOOP_LEFT_CLICK || rc == HINT_LOOP_RIGHT_CLICK) {
+			external_shortcut_exit_requested = 1;
+			final_rc = 0;
+			break;
+		}
+
+		final_rc = (rc == HINT_LOOP_CANCEL) ? -1 : 0;
+		break;
 	}
 
-	/* Run hint selection */
-	int rc = hint_selection_loop(scr, hint_array, hint_count, is_opencv);
+	if (final_rc != 0)
+		smart_hint_suppress_click = 1;
 
-	/* Cleanup */
-	for (size_t i = 0; i < hint_count; i++) {
-		if (hint_array[i].element_name)
-			free(hint_array[i].element_name);
+	if (platform->set_ui_detector_mode)
+		platform->set_ui_detector_mode(0);
+
+	return final_rc;
+}
+
+int smart_hint_debug(void)
+{
+	if (!platform->detect_ui_elements) {
+		fprintf(stderr, "Smart hint mode not supported on this platform\n");
+		return 1;
 	}
-	free(hint_array);
 
-	return rc;
+	struct ui_detection_result *result = platform->detect_ui_elements();
+	if (!result) {
+		fprintf(stderr, "Detection returned NULL\n");
+		return 1;
+	}
+
+	if (result->error != 0) {
+		fprintf(stderr, "Detection error (%d): %s\n", result->error, result->error_msg);
+		platform->free_ui_elements(result);
+		return 1;
+	}
+
+	int is_opencv = 1;
+	for (size_t i = 0; i < result->count; i++) {
+		if (result->elements[i].name != NULL) {
+			is_opencv = 0;
+			break;
+		}
+	}
+
+	printf("engine=%s count=%zu\n", is_opencv ? "opencv" : "atspi", result->count);
+	for (size_t i = 0; i < result->count; i++) {
+		const struct ui_element *el = &result->elements[i];
+		printf("[%zu] x=%d y=%d w=%d h=%d role='%s' name='%s'\n",
+		       i, el->x, el->y, el->w, el->h,
+		       el->role ? el->role : "",
+		       el->name ? el->name : "");
+	}
+
+	platform->free_ui_elements(result);
+	return 0;
 }

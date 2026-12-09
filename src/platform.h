@@ -158,6 +158,7 @@ struct platform {
 	 * Free UI detection result returned by detect_ui_elements()
 	 */
 	void (*free_ui_elements)(struct ui_detection_result *result);
+	void (*set_ui_detector_mode)(int mode);
 
 	/*
 	* Draw operations may (or may not) be queued until this function

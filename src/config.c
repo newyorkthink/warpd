@@ -105,7 +105,13 @@ static struct {
 	{ "grid_color", "#1c1c1e", "The color of the grid.", OPT_STRING },
 	{ "grid_border_color", "#ffffff", "The color of the grid border.", OPT_STRING },
 
-	{ "smart_hint_select", "enter space", "Select highlighted hint in numeric mode.", OPT_KEY },
+	{ "smart_hint_select", "space", "Move to highlighted hint without clicking (drops to normal mode).", OPT_KEY },
+	{ "smart_hint_left_click", "enter", "Move to highlighted hint, left-click, and exit.", OPT_KEY },
+	{ "smart_hint_right_click", "S-enter", "Move to highlighted hint, right-click, and exit.", OPT_KEY },
+	{ "smart_hint_click_rehint", "C-enter", "Move to highlighted hint, left-click, and re-detect hints.", OPT_KEY },
+	{ "smart_hint_toggle_engine", "tab", "Toggle Smart Hint detection engine between Auto and OpenCV.", OPT_KEY },
+	{ "smart_hint_refresh", "C-r", "Re-run Smart Hint element detection.", OPT_KEY },
+	{ "smart_hint_auto_click", "0", "Auto left-click and exit when typing uniquely selects one hint (0 = move only, 1 = click and exit).", OPT_INT },
 
 	/* OpenCV detection parameters (used as fallback for smart hint) */
 	{ "opencv_min_area", "100", "Minimum element area in pixels (OpenCV).", OPT_INT },

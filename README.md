@@ -29,14 +29,14 @@ A keyboard-driven mouse control tool for Linux/X11 with Smart Hint detection, pr
 Release 产物格式：
 
 ```text
-warpd-<version>-x86_64.AppImage
+warpd.AppImage
 ```
 
 下载后安装：
 
 ```bash
 # 指定刚下载的 AppImage 文件名。
-APPIMAGE="warpd-<version>-x86_64.AppImage"
+APPIMAGE="warpd.AppImage"
 
 # 赋予 AppImage 执行权限。
 chmod +x "$APPIMAGE"
@@ -255,14 +255,14 @@ Latest stable release:
 Release asset format:
 
 ```text
-warpd-<version>-x86_64.AppImage
+warpd.AppImage
 ```
 
 Install the downloaded AppImage:
 
 ```bash
 # Set the downloaded AppImage file name.
-APPIMAGE="warpd-<version>-x86_64.AppImage"
+APPIMAGE="warpd.AppImage"
 
 # Make the AppImage executable.
 chmod +x "$APPIMAGE"

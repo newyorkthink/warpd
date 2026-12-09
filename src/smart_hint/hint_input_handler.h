@@ -19,7 +19,12 @@
 typedef enum {
 	HINT_CMD_NONE,           /* No command / unknown input */
 	HINT_CMD_EXIT,           /* Exit hint mode */
-	HINT_CMD_SELECT,         /* Select highlighted hint */
+	HINT_CMD_SELECT,         /* Move to highlighted hint without clicking */
+	HINT_CMD_LEFT_CLICK,     /* Move to highlighted hint, left-click, and exit */
+	HINT_CMD_RIGHT_CLICK,    /* Move to highlighted hint, right-click, and exit */
+	HINT_CMD_CLICK_REHINT,   /* Move to highlighted hint, left-click, and re-detect */
+	HINT_CMD_TOGGLE_ENGINE,  /* Toggle detection engine (Auto <-> OpenCV) */
+	HINT_CMD_REFRESH,        /* Re-run element detection */
 	HINT_CMD_UNDO,           /* Undo last filter character */
 	HINT_CMD_UNDO_ALL,       /* Clear all filters */
 	HINT_CMD_FILTER_CHAR,    /* Add character to filter */
@@ -32,6 +37,7 @@ typedef struct {
 	hint_command_type_t type;
 	char filter_char;         /* Character for HINT_CMD_FILTER_CHAR */
 	int is_letter;            /* True if filter_char is a letter */
+	uint8_t mods;             /* Active modifier mask when command was triggered */
 } hint_command_t;
 
 /**

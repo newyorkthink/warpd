@@ -98,6 +98,9 @@ struct input_event *grid_mode();
 struct input_event *normal_mode(struct input_event *start_ev, int oneshot);
 
 int smart_hint_mode();
+int smart_hint_debug(void);
+extern int external_shortcut_exit_requested;
+extern int smart_hint_suppress_click;
 
 void init_hints();
 void init_normal_mode();

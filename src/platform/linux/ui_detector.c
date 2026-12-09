@@ -177,6 +177,13 @@ static void atspi_free_ui_elements(struct ui_detection_result *result)
 	free(result);
 }
 
+static int ui_detector_mode = 0; /* 0 = auto, 1 = OpenCV only, 2 = AT-SPI only */
+
+void linux_set_ui_detector_mode(int mode)
+{
+	ui_detector_mode = (mode >= 0 && mode <= 2) ? mode : 0;
+}
+
 struct ui_detection_result *linux_detect_ui_elements(void)
 {
 	detector_strategy_t strategies[] = {
@@ -202,6 +209,12 @@ struct ui_detection_result *linux_detect_ui_elements(void)
 	 * setter also persists the corresponding toolkit-accessibility GSettings key.
 	 */
 	atspi_ensure_global_accessibility();
+
+	if (ui_detector_mode == 1) {
+		return detector_orchestrator_run(&strategies[1], 1, "Linux");
+	} else if (ui_detector_mode == 2) {
+		return detector_orchestrator_run(&strategies[0], 1, "Linux");
+	}
 
 	return detector_orchestrator_run(strategies, 2, "Linux");
 }

@@ -19,16 +19,41 @@ hint_command_t hint_input_parse(struct input_event *ev, hint_state_t *state)
 		return cmd;
 	}
 
+	cmd.mods = ev->mods;
+
 	if (config_input_match(ev, "exit")) {
 		cmd.type = HINT_CMD_EXIT;
 		return cmd;
 	}
 
-	/* Check for select command (numeric mode only) */
+	if (config_input_match(ev, "smart_hint_toggle_engine")) {
+		cmd.type = HINT_CMD_TOGGLE_ENGINE;
+		return cmd;
+	}
+
+	if (config_input_match(ev, "smart_hint_refresh")) {
+		cmd.type = HINT_CMD_REFRESH;
+		return cmd;
+	}
+
+	/* Check direct click / select commands */
+	if (config_input_match(ev, "smart_hint_right_click")) {
+		cmd.type = HINT_CMD_RIGHT_CLICK;
+		return cmd;
+	}
+
+	if (config_input_match(ev, "smart_hint_click_rehint")) {
+		cmd.type = HINT_CMD_CLICK_REHINT;
+		return cmd;
+	}
+
+	if (config_input_match(ev, "smart_hint_left_click")) {
+		cmd.type = HINT_CMD_LEFT_CLICK;
+		return cmd;
+	}
+
 	if (config_input_match(ev, "smart_hint_select")) {
-		if (state->mode == HINT_MODE_NUMERIC) {
-			cmd.type = HINT_CMD_SELECT;
-		}
+		cmd.type = HINT_CMD_SELECT;
 		return cmd;
 	}
 
@@ -96,7 +121,14 @@ int hint_input_execute(hint_command_t cmd, hint_state_t *state, struct hint **se
 	case HINT_CMD_EXIT:
 		return 1; /* Exit loop */
 
+	case HINT_CMD_TOGGLE_ENGINE:
+	case HINT_CMD_REFRESH:
+		return 1; /* Exit loop to re-detect */
+
 	case HINT_CMD_SELECT:
+	case HINT_CMD_LEFT_CLICK:
+	case HINT_CMD_RIGHT_CLICK:
+	case HINT_CMD_CLICK_REHINT:
 		/* Select currently highlighted hint */
 		if (state->nr_matched > 0 &&
 		    state->highlighted_index >= 0 &&
