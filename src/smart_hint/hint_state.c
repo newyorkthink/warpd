@@ -143,3 +143,24 @@ int hint_state_has_filters(hint_state_t *state)
 
 	return state->num_filter[0] != '\0' || state->text_filter[0] != '\0';
 }
+
+int hint_state_move_highlight(hint_state_t *state, int delta)
+{
+	if (!state || state->nr_matched <= 1 || delta == 0) {
+		return 0;
+	}
+
+	int count = (int)state->nr_matched;
+	int cur = state->highlighted_index;
+	if (cur < 0 || cur >= count)
+		cur = 0;
+
+	int next = (cur + delta) % count;
+	if (next < 0)
+		next += count;
+
+	state->matched[cur].highlighted = 0;
+	state->matched[next].highlighted = 1;
+	state->highlighted_index = next;
+	return 1;
+}

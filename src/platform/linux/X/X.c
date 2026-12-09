@@ -341,6 +341,7 @@ void x_init(struct platform *platform)
 	platform->screen_draw_box = x_screen_draw_box;
 	platform->screen_get_dimensions = x_screen_get_dimensions;
 	platform->screen_get_offset = x_screen_get_offset;
+	platform->get_active_window_rect = x_get_active_window_rect;
 	platform->screen_list = x_screen_list;
 	platform->scroll = x_scroll;
 

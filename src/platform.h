@@ -106,6 +106,7 @@ struct platform {
 	
 	/* Get screen offset in virtual screen coordinates (for multi-monitor support) */
 	void (*screen_get_offset)(screen_t scr, int *x, int *y);
+	int (*get_active_window_rect)(screen_t scr, int *x, int *y, int *w, int *h);
 	void (*screen_draw_box)(screen_t scr, int x, int y, int w, int h, const char *color);
 	void (*screen_clear)(screen_t scr);
 	void (*screen_list)(screen_t scr[MAX_SCREENS], size_t *n);

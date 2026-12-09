@@ -78,6 +78,76 @@ void x_screen_get_offset(struct screen *scr, int *x, int *y)
 	if (y) *y = scr->y;
 }
 
+static int ignore_screen_xerr(Display *display, XErrorEvent *event)
+{
+	(void)display;
+	(void)event;
+	return 0;
+}
+
+int x_get_active_window_rect(struct screen *scr, int *x, int *y, int *w, int *h)
+{
+	if (!dpy || !scr || !x || !y || !w || !h)
+		return 0;
+
+	Window root = DefaultRootWindow(dpy);
+	Window active = None;
+	Atom prop = XInternAtom(dpy, "_NET_ACTIVE_WINDOW", True);
+	if (prop != None) {
+		Atom actual_type = None;
+		int actual_format = 0;
+		unsigned long nitems = 0, bytes_after = 0;
+		unsigned char *data = NULL;
+
+		if (XGetWindowProperty(dpy, root, prop, 0, 1, False, XA_WINDOW,
+		                       &actual_type, &actual_format, &nitems,
+		                       &bytes_after, &data) == Success && data) {
+			if (nitems >= 1)
+				active = *(Window *)data;
+			XFree(data);
+		}
+	}
+
+	if (active == None || active == root) {
+		int revert = 0;
+		XGetInputFocus(dpy, &active, &revert);
+		if (active == None || active == PointerRoot || active == root)
+			return 0;
+	}
+
+	int (*old_handler)(Display *, XErrorEvent *) = XSetErrorHandler(ignore_screen_xerr);
+	XWindowAttributes attr;
+	Window child = None;
+	int abs_x = 0, abs_y = 0;
+	int ok = XGetWindowAttributes(dpy, active, &attr) &&
+	         attr.map_state == IsViewable &&
+	         XTranslateCoordinates(dpy, active, root, 0, 0, &abs_x, &abs_y, &child);
+	XSync(dpy, False);
+	XSetErrorHandler(old_handler);
+
+	if (!ok || attr.width <= 0 || attr.height <= 0)
+		return 0;
+
+	int rx1 = abs_x - scr->x;
+	int ry1 = abs_y - scr->y;
+	int rx2 = rx1 + attr.width;
+	int ry2 = ry1 + attr.height;
+
+	if (rx1 < 0) rx1 = 0;
+	if (ry1 < 0) ry1 = 0;
+	if (rx2 > scr->w) rx2 = scr->w;
+	if (ry2 > scr->h) ry2 = scr->h;
+
+	if (rx2 <= rx1 || ry2 <= ry1)
+		return 0;
+
+	*x = rx1;
+	*y = ry1;
+	*w = rx2 - rx1;
+	*h = ry2 - ry1;
+	return 1;
+}
+
 void x_screen_clear(struct screen *scr)
 {
 	size_t i;

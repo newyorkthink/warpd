@@ -48,6 +48,32 @@ static void move(screen_t scr, int x, int y, int hide_cursor)
 	redraw(scr, x, y, hide_cursor);
 }
 
+static void get_active_rect_or_screen(screen_t scr, int sw, int sh,
+                                      int *rx, int *ry, int *rw, int *rh)
+{
+	if (platform->get_active_window_rect &&
+	    platform->get_active_window_rect(scr, rx, ry, rw, rh) &&
+	    *rw > 0 && *rh > 0) {
+		return;
+	}
+
+	*rx = 0;
+	*ry = 0;
+	*rw = sw;
+	*rh = sh;
+}
+
+static int clamp_int(int v, int lo, int hi)
+{
+	if (lo > hi)
+		return (lo + hi) / 2;
+	if (v < lo)
+		return lo;
+	if (v > hi)
+		return hi;
+	return v;
+}
+
 struct input_event *normal_mode(struct input_event *start_ev, int oneshot)
 {
 	const int cursz = config_get_int("cursor_size");
@@ -100,6 +126,11 @@ struct input_event *normal_mode(struct input_event *start_ev, int oneshot)
 		"toggle_insert_mode",
 		"top",
 		"up",
+		"window_center",
+		"window_left",
+		"window_down",
+		"window_up",
+		"window_right",
 	};
 
 	platform->input_grab_keyboard();
@@ -204,6 +235,44 @@ struct input_event *normal_mode(struct input_event *start_ev, int oneshot)
 			move(scr, 1, my, !show_cursor);
 		else if (config_input_match(ev, "end"))
 			move(scr, sw - cursz, my, !show_cursor);
+		else if (config_input_match(ev, "window_center")) {
+			int rx, ry, rw, rh;
+			get_active_rect_or_screen(scr, sw, sh, &rx, &ry, &rw, &rh);
+			hist_add(mx, my);
+			move(scr, rx + rw / 2, ry + rh / 2, !show_cursor);
+		} else if (config_input_match(ev, "window_left")) {
+			int rx, ry, rw, rh;
+			get_active_rect_or_screen(scr, sw, sh, &rx, &ry, &rw, &rh);
+			int margin = (cursz > 8) ? cursz : 8;
+			int nx = clamp_int(rx + margin, rx, rx + rw - 1);
+			int ny = clamp_int(my, ry + margin, ry + rh - 1 - margin);
+			hist_add(mx, my);
+			move(scr, nx, ny, !show_cursor);
+		} else if (config_input_match(ev, "window_right")) {
+			int rx, ry, rw, rh;
+			get_active_rect_or_screen(scr, sw, sh, &rx, &ry, &rw, &rh);
+			int margin = (cursz > 8) ? cursz : 8;
+			int nx = clamp_int(rx + rw - 1 - margin, rx, rx + rw - 1);
+			int ny = clamp_int(my, ry + margin, ry + rh - 1 - margin);
+			hist_add(mx, my);
+			move(scr, nx, ny, !show_cursor);
+		} else if (config_input_match(ev, "window_up")) {
+			int rx, ry, rw, rh;
+			get_active_rect_or_screen(scr, sw, sh, &rx, &ry, &rw, &rh);
+			int margin = (cursz > 8) ? cursz : 8;
+			int nx = clamp_int(mx, rx + margin, rx + rw - 1 - margin);
+			int ny = clamp_int(ry + margin, ry, ry + rh - 1);
+			hist_add(mx, my);
+			move(scr, nx, ny, !show_cursor);
+		} else if (config_input_match(ev, "window_down")) {
+			int rx, ry, rw, rh;
+			get_active_rect_or_screen(scr, sw, sh, &rx, &ry, &rw, &rh);
+			int margin = (cursz > 8) ? cursz : 8;
+			int nx = clamp_int(mx, rx + margin, rx + rw - 1 - margin);
+			int ny = clamp_int(ry + rh - 1 - margin, ry, ry + rh - 1);
+			hist_add(mx, my);
+			move(scr, nx, ny, !show_cursor);
+		}
 		else if (config_input_match(ev, "hist_back")) {
 			hist_add(mx, my);
 			hist_prev();

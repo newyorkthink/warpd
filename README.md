@@ -64,9 +64,11 @@ AppImage 面向 **Linux/X11 x86_64**，并打包 OpenCV、GTK3 编辑对话框�
 
 - `g`：进入 Grid Mode
 - `x`：进入 Hint Mode
-- `f`：进入 Smart Hint Mode
+- `f` / `z`：进入 Smart Hint Mode
 - `;`：进入 History Mode
 - `s`：进入 Screen Mode
+- `w`：跳转到当前活动窗口中心
+- `Ctrl+h / j / k / l`：跳转到当前活动窗口的左 / 下 / 上 / 右边缘
 
 ## Grid / 精确定位
 
@@ -290,9 +292,11 @@ From Normal Mode, the default sub-mode keys are:
 
 - `g`: Grid Mode
 - `x`: Hint Mode
-- `f`: Smart Hint Mode
+- `f` / `z`: Smart Hint Mode
 - `;`: History Mode
 - `s`: Screen Mode
+- `w`: jump to the center of the active window
+- `Ctrl+h / j / k / l`: jump to the left / bottom / top / right edge of the active window
 
 ## Grid / precision navigation
 

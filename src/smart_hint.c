@@ -191,6 +191,8 @@ enum {
 	HINT_LOOP_LEFT_CLICK = 1,
 	HINT_LOOP_RIGHT_CLICK = 2,
 	HINT_LOOP_CLICK_REHINT = 3,
+	HINT_LOOP_MIDDLE_CLICK = 6,
+	HINT_LOOP_DOUBLE_CLICK = 7,
 	HINT_LOOP_TOGGLE_ENGINE = 4,
 	HINT_LOOP_REFRESH = 5,
 };
@@ -267,6 +269,10 @@ static int hint_selection_loop(screen_t scr, struct hint *hints, size_t nr_hints
 		"smart_hint_left_click",
 		"smart_hint_right_click",
 		"smart_hint_click_rehint",
+		"smart_hint_middle_click",
+		"smart_hint_double_click",
+		"smart_hint_next",
+		"smart_hint_prev",
 		"smart_hint_toggle_engine",
 		"smart_hint_refresh",
 		"hint_undo_all",
@@ -307,6 +313,7 @@ static int hint_selection_loop(screen_t scr, struct hint *hints, size_t nr_hints
 			    !(hint_mode == HINT_MODE_NUMERIC && last_input_was_letter)) {
 				selected_copy = state->matched[0];
 				has_selected_copy = 1;
+				action_mods = cmd.mods;
 				record_last_selected_hint(&state->matched[0], hint_mode, state);
 				rc = auto_click ? HINT_LOOP_LEFT_CLICK : HINT_LOOP_MOVE;
 				break;
@@ -336,12 +343,22 @@ static int hint_selection_loop(screen_t scr, struct hint *hints, size_t nr_hints
 					rc = HINT_LOOP_RIGHT_CLICK;
 				else if (cmd.type == HINT_CMD_CLICK_REHINT)
 					rc = HINT_LOOP_CLICK_REHINT;
+				else if (cmd.type == HINT_CMD_MIDDLE_CLICK)
+					rc = HINT_LOOP_MIDDLE_CLICK;
+				else if (cmd.type == HINT_CMD_DOUBLE_CLICK)
+					rc = HINT_LOOP_DOUBLE_CLICK;
 				else
 					rc = HINT_LOOP_MOVE;
 			} else {
 				rc = HINT_LOOP_CANCEL;
 			}
 			break;
+		}
+
+		/* Re-render after highlight navigation */
+		if (cmd.type == HINT_CMD_NEXT || cmd.type == HINT_CMD_PREV) {
+			hint_renderer_draw_state(state);
+			continue;
 		}
 
 		/* Re-filter and render after undo operations */
@@ -353,6 +370,7 @@ static int hint_selection_loop(screen_t scr, struct hint *hints, size_t nr_hints
 			    !(hint_mode == HINT_MODE_NUMERIC && last_input_was_letter)) {
 				selected_copy = state->matched[0];
 				has_selected_copy = 1;
+				action_mods = cmd.mods;
 				record_last_selected_hint(&state->matched[0], hint_mode, state);
 				rc = auto_click ? HINT_LOOP_LEFT_CLICK : HINT_LOOP_MOVE;
 				break;
@@ -361,7 +379,9 @@ static int hint_selection_loop(screen_t scr, struct hint *hints, size_t nr_hints
 	}
 
 	int allow_click = 1;
-	if (rc == HINT_LOOP_LEFT_CLICK || rc == HINT_LOOP_RIGHT_CLICK || rc == HINT_LOOP_CLICK_REHINT) {
+	if (rc == HINT_LOOP_LEFT_CLICK || rc == HINT_LOOP_RIGHT_CLICK ||
+	    rc == HINT_LOOP_MIDDLE_CLICK || rc == HINT_LOOP_DOUBLE_CLICK ||
+	    rc == HINT_LOOP_CLICK_REHINT) {
 		allow_click = wait_mods_release(action_mods);
 		if (!allow_click) {
 			smart_hint_suppress_click = 1;
@@ -395,6 +415,31 @@ static int hint_selection_loop(screen_t scr, struct hint *hints, size_t nr_hints
 			platform->mouse_down(3);
 			platform->mouse_up(3);
 			smart_hint_suppress_click = 1;
+		} else if (allow_click && rc == HINT_LOOP_MIDDLE_CLICK) {
+#ifdef _WIN32
+			Sleep(10);
+#else
+			usleep(10000);
+#endif
+			platform->mouse_down(2);
+			platform->mouse_up(2);
+			smart_hint_suppress_click = 1;
+		} else if (allow_click && rc == HINT_LOOP_DOUBLE_CLICK) {
+#ifdef _WIN32
+			Sleep(10);
+#else
+			usleep(10000);
+#endif
+			platform->mouse_down(1);
+			platform->mouse_up(1);
+#ifdef _WIN32
+			Sleep(40);
+#else
+			usleep(40000);
+#endif
+			platform->mouse_down(1);
+			platform->mouse_up(1);
+			smart_hint_suppress_click = 1;
 		}
 	}
 
@@ -411,6 +456,7 @@ int smart_hint_mode(void)
 	/* Check if platform supports UI element detection */
 	if (!platform->detect_ui_elements) {
 		fprintf(stderr, "Smart hint mode not supported on this platform\n");
+		smart_hint_suppress_click = 1;
 		return -1;
 	}
 
@@ -560,7 +606,8 @@ int smart_hint_mode(void)
 			continue;
 		}
 
-		if (rc == HINT_LOOP_LEFT_CLICK || rc == HINT_LOOP_RIGHT_CLICK) {
+		if (rc == HINT_LOOP_LEFT_CLICK || rc == HINT_LOOP_RIGHT_CLICK ||
+		    rc == HINT_LOOP_MIDDLE_CLICK || rc == HINT_LOOP_DOUBLE_CLICK) {
 			external_shortcut_exit_requested = 1;
 			final_rc = 0;
 			break;

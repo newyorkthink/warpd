@@ -423,6 +423,11 @@ struct {
 	{"$", "dollar"},
 	{"backspace", "BackSpace"},
 	{"enter", "Return"},
+	{"tab", "Tab"},
+	{"up", "Up"},
+	{"down", "Down"},
+	{"left", "Left"},
+	{"right", "Right"},
 };
 
 uint8_t x_input_lookup_code(const char *name, int *shifted)

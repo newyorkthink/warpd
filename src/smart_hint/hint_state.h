@@ -125,5 +125,6 @@ struct hint* hint_state_get_highlighted(hint_state_t *state);
  * @return 1 if any filter is active, 0 otherwise
  */
 int hint_state_has_filters(hint_state_t *state);
+int hint_state_move_highlight(hint_state_t *state, int delta);
 
 #endif /* HINT_STATE_H */

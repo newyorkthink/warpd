@@ -50,8 +50,25 @@ static int translate_smart_hint_activation(struct input_event *ev)
 	if (input_eq(&effective, config_get("smart_hint_activation_key")) != 2)
 		return 0;
 
-	/* Convert the daemon activation chord into Normal Mode's Smart Hint key. */
-	return input_parse_string(ev, config_get("smart_hint")) == 0;
+	/* Convert the daemon activation chord into Normal Mode's first Smart Hint key. */
+	const char *smart_hint_keys = config_get("smart_hint");
+	char first_key[64];
+	size_t len = 0;
+
+	if (!smart_hint_keys)
+		return 0;
+	while (*smart_hint_keys == ' ' || *smart_hint_keys == '\t')
+		smart_hint_keys++;
+	while (smart_hint_keys[len] && smart_hint_keys[len] != ' ' &&
+	       smart_hint_keys[len] != '\t' && len + 1 < sizeof(first_key)) {
+		first_key[len] = smart_hint_keys[len];
+		len++;
+	}
+	first_key[len] = '\0';
+	if (len == 0 || !strcmp(first_key, "unbind"))
+		return 0;
+
+	return input_parse_string(ev, first_key) == 0;
 }
 
 static int is_modifier_key(uint8_t code)
