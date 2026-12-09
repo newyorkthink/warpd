@@ -102,17 +102,43 @@ Grid 的 `u / i / j / k` 提示使用**固定可读字号**和**半透明背景*
 
 这种模式适合 Canvas、图片编辑器、自绘控件等 Smart Hint 无法直接识别目标的位置。
 
-## Smart Hint 检测
+## Smart Hint 检测与操作
 
 Linux/X11 下自动执行以下检测链：
 
 1. 启用并查询桌面 AT-SPI accessibility service。
 2. 使用 PID、进程关系、窗口标题、WM_CLASS 和几何位置，将 X11 当前活动窗口匹配到对应 AT-SPI 窗口。
-3. 收集链接、按钮、输入框、菜单项、标签页等真实可交互控件。
+3. 收集链接、按钮、输入框、菜单项、标签页等真实可交互控件，过滤纯静态文本节点并按可见区域裁剪。
 4. 拒绝只暴露应用顶层框架、没有实际控件的 root-only 结果。
 5. AT-SPI 不完整或不可用时，自动回退到 OpenCV 视觉检测。
 
-OpenCV 候选数量和几何条件经过限制，避免整屏出现过多无意义标签。
+渲染时自动将当前高亮标签反色置顶，对重叠标签仅微调显示位置而不改变实际点击坐标，并在窗口边缘自动避让显示 `AT-SPI` / `OpenCV` 状态徽章。OpenCV 候选数量和几何条件经过限制，避免整屏出现过多无意义标签。
+
+默认交互按键（`smart_hint_mode` 默认为 `numeric`，支持输入数字标签或控件文字模糊过滤；也可改为 `alphabet` 字母标签模式）：
+
+- `↑` / `↓` 或 `Ctrl+p` / `Ctrl+n`：循环切换当前高亮候选
+- `Space`：移动到高亮目标并切回 Normal Mode（不点击）
+- `Enter`：左键点击高亮目标并退出
+- `Shift+Enter`：右键点击高亮目标并退出
+- `Alt+Enter`：中键点击高亮目标并退出
+- `Ctrl+Shift+Enter`：双击高亮目标并退出
+- `Ctrl+Enter`：左键点击高亮目标后自动重新检测（适合连续点击）
+- `Tab`：在 `Auto (AT-SPI)` 与 `OpenCV` 引擎之间手动切换
+- `Ctrl+r`：重新执行当前窗口元素检测
+- `Backspace` / `Ctrl+u`：退格 / 清空当前筛选输入
+- `Esc`：退出 Smart Hint
+
+### Linux/X11 无障碍环境说明
+
+GTK、Qt 及 Firefox 系应用在非 GNOME 桌面下建议在 `/etc/environment` 中配置以下变量并重新登录，以便默认开启完整 AT-SPI 控件树：
+
+```text
+ACCESSIBILITY_ENABLED=1
+QT_ACCESSIBILITY=1
+QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1
+```
+
+Chromium / Vivaldi 等浏览器在非 GNOME 桌面下如需使用 AT-SPI，可附加 `--force-renderer-accessibility` 启动参数；未开启时会自动回退到 OpenCV。
 
 ## 文本选择与编辑
 
@@ -162,6 +188,20 @@ grid_cut_right: D
 hint_undo: backspace
 ```
 
+常用 Smart Hint 与窗口定位配置项包括：
+
+```text
+smart_hint_mode: numeric
+smart_hint_auto_click: 0
+smart_hint_toggle_engine: tab
+smart_hint_refresh: C-r
+window_center: w
+window_left: C-h
+window_down: C-j
+window_up: C-k
+window_right: C-l
+```
+
 ## 源码安装
 
 自动安装当前 `master`：
@@ -197,7 +237,10 @@ sudo make install
 ## Smart Hint 诊断
 
 ```bash
-# 运行一次 Smart Hint，并保存检测日志。
+# 执行一次 Smart Hint 检测并将识别到的元素输出到标准输出。
+warpd --debug-smart-hint
+
+# 运行一次交互式 Smart Hint，并保存完整日志。
 warpd --smart-hint 2>&1 | tee /tmp/warpd-smart-hint.log
 ```
 
@@ -222,6 +265,8 @@ warpd --smart-hint 2>&1 | tee /tmp/warpd-smart-hint.log
 ## 开发说明
 
 - Linux/X11 的生产 AT-SPI 匹配器位于 `src/platform/linux/atspi-x11-detector.c`。
+- Smart Hint 主流程、输入处理、标签渲染与避让位于 `src/smart_hint.c` 和 `src/smart_hint/`。
+- Normal Mode 窗口定位逻辑位于 `src/normal.c`。
 - Grid 的区域历史、二分定位和标签布局位于 `src/grid.c`。
 - X11 Hint / Grid 标签绘制位于 `src/platform/linux/X/hint.c`。
 - 配置默认值位于 `src/config.c`。
@@ -330,17 +375,43 @@ The `u / i / j / k` overlays use a **fixed readable font size** on a **transluce
 
 This mode is useful for canvases, image editors and custom-drawn interfaces where Smart Hint cannot identify the exact target.
 
-## Smart Hint detection
+## Smart Hint detection and controls
 
 On Linux/X11 the detector automatically follows this chain:
 
 1. Enable and query the desktop AT-SPI accessibility service.
 2. Match the active X11 window to its AT-SPI window using PID, process relationships, title, WM_CLASS and geometry.
-3. Collect real interactive controls such as links, buttons, inputs, menu items and tabs.
+3. Collect real interactive controls such as links, buttons, inputs, menu items and tabs while filtering static-text nodes and clipping to visible bounds.
 4. Reject root-only accessibility results that expose only the application frame.
 5. Fall back to OpenCV visual detection when AT-SPI is incomplete or unavailable.
 
-OpenCV candidates are capped and geometry-filtered to avoid flooding the screen with low-value labels.
+During rendering, the highlighted hint is drawn on top with inverted colors, overlapping labels are nudged visually without altering click target coordinates, and the `AT-SPI` / `OpenCV` status badge automatically picks a low-occlusion edge anchor. OpenCV candidates are capped and geometry-filtered to avoid flooding the screen with low-value labels.
+
+Default controls (`smart_hint_mode` defaults to `numeric`, supporting numeric labels plus fuzzy text filtering; set `alphabet` for classic letter labels):
+
+- `Up` / `Down` or `Ctrl+p` / `Ctrl+n`: cycle through highlighted candidates
+- `Space`: move pointer to the highlighted target and drop to Normal Mode without clicking
+- `Enter`: left-click the highlighted target and exit
+- `Shift+Enter`: right-click the highlighted target and exit
+- `Alt+Enter`: middle-click the highlighted target and exit
+- `Ctrl+Shift+Enter`: double-click the highlighted target and exit
+- `Ctrl+Enter`: left-click and immediately re-detect hints for chained clicks
+- `Tab`: toggle between `Auto (AT-SPI)` and `OpenCV`
+- `Ctrl+r`: re-run detection for the active window
+- `Backspace` / `Ctrl+u`: delete one character / clear filter input
+- `Esc`: exit Smart Hint
+
+### Linux/X11 accessibility setup
+
+On non-GNOME desktops, adding the following environment variables to `/etc/environment` and re-logging in enables full AT-SPI accessibility trees for GTK, Qt and Firefox-based applications:
+
+```text
+ACCESSIBILITY_ENABLED=1
+QT_ACCESSIBILITY=1
+QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1
+```
+
+Chromium-based browsers (such as Vivaldi) on non-GNOME desktops require `--force-renderer-accessibility` to expose DOM elements over AT-SPI; otherwise warpd falls back to OpenCV automatically.
 
 ## Text selection and editing
 
@@ -390,6 +461,20 @@ grid_cut_right: D
 hint_undo: backspace
 ```
 
+Common Smart Hint and window-navigation options:
+
+```text
+smart_hint_mode: numeric
+smart_hint_auto_click: 0
+smart_hint_toggle_engine: tab
+smart_hint_refresh: C-r
+window_center: w
+window_left: C-h
+window_down: C-j
+window_up: C-k
+window_right: C-l
+```
+
 ## Source installation
 
 Install current `master` automatically:
@@ -425,7 +510,10 @@ sudo make install
 ## Smart Hint diagnostics
 
 ```bash
-# Run Smart Hint once and save detector output.
+# Run one Smart Hint detection pass and print detected elements to stdout.
+warpd --debug-smart-hint
+
+# Run Smart Hint interactively and save detector output.
 warpd --smart-hint 2>&1 | tee /tmp/warpd-smart-hint.log
 ```
 
@@ -450,6 +538,8 @@ A normal run either reports successful AT-SPI detection or automatically switche
 ## Development notes
 
 - The production Linux/X11 AT-SPI matcher lives in `src/platform/linux/atspi-x11-detector.c`.
+- Smart Hint orchestration, input handling, rendering and overlap avoidance live in `src/smart_hint.c` and `src/smart_hint/`.
+- Normal Mode active-window navigation lives in `src/normal.c`.
 - Grid history, bisection and label layout live in `src/grid.c`.
 - X11 Hint / Grid label rendering lives in `src/platform/linux/X/hint.c`.
 - Built-in configuration defaults live in `src/config.c`.

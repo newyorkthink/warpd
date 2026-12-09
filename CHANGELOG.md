@@ -1,5 +1,44 @@
 # Changelog
 
+## 2.3.26 - 2026-12-09
+
+### Smart Hint polish
+
+- Filtered non-interactive static-text nodes in Linux/X11 AT-SPI detection.
+- Drew highlighted Smart Hint labels on top with inverted foreground/background colors on X11.
+- Nudged overlapping Smart Hint labels visually without modifying click target coordinates.
+- Placed the `AT-SPI` / `OpenCV` status badge using a 6-anchor minimum-occlusion layout.
+- Zero-initialized `struct hint` across hint-mode and screen-mode generators.
+
+## 2.3.25 - 2026-12-09
+
+### Normal Mode window navigation and Smart Hint actions
+
+- Added Normal Mode active-window jumping: `w` (center) and `C-h` / `C-j` / `C-k` / `C-l` (left/bottom/top/right edges).
+- Added Smart Hint `A-enter` (middle-click), `C-S-enter` (double-click), and `up` / `down` (`C-p` / `C-n`) candidate highlight cycling.
+- Added `z` as an additional Normal Mode Smart Hint entry alongside `f`.
+
+## 2.3.24 - 2026-12-09
+
+### Smart Hint actions, engine toggle and diagnostics
+
+- Added Smart Hint direct click actions (`enter`, `S-enter`, `C-enter` click-and-rehint), `space` move-only selection, and `smart_hint_auto_click`.
+- Added `tab` to toggle between Auto (AT-SPI) and OpenCV engines, and `C-r` to refresh detection.
+- Added `--debug-smart-hint` to run a single detection pass and print detected elements to stdout.
+
+## 2.3.23 - 2026-12-09
+
+### Smart Hint detection accuracy and X11 resource fixes
+
+- Improved Linux/X11 AT-SPI active-window matching, visible-bounds clipping, and nested wrapper deduplication.
+- Fixed X11 window capture and resource handling in the OpenCV fallback detector.
+
+## 2.3.22 - 2026-09-11
+
+### Source installer compatibility
+
+- Fixed POSIX `sh` compatibility and multi-architecture header paths in `install.sh`.
+
 ## 2.3.21 - 2026-08-30
 
 ### Remove incomplete Scroll Hint

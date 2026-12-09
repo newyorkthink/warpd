@@ -28,6 +28,8 @@ Mode Flags:
 
 	*--smart-hint*: Run warpd in smart hint mode (element-based detection).
 
+	*--debug-smart-hint*: Run one smart hint detection pass and print detected elements to stdout.
+
 	*--grid*: Run warpd in grid mode.
 
 	*--normal*: Run warpd in normal mode.
@@ -77,9 +79,11 @@ for manipulating popup menus and selecting text (see _Dragging_). The default
 behaviour is vi-like. Pressing the mapped directional keys (default hjkl) moves
 the cursor in a continuous fashion, but the pointer can also be warped to the edges
 of the screen using the home (_H_), middle (_M_), and last (_L_) mappings.
-Finally, a numeric multiplier can be supplied to the
-directional keys as an input prefix in order to move the cursor by a
-proportional increment in the given direction (e.g 10j moves 10 units down). 
+The pointer can also be warped to the center (_w_) or left/bottom/top/right
+edges (_C-h_, _C-j_, _C-k_, _C-l_) of the active window. Finally, a numeric
+multiplier can be supplied to the directional keys as an input prefix in order
+to move the cursor by a proportional increment in the given direction (e.g 10j
+moves 10 units down).
 
 ## Hint Mode (A-M-x or simply 'x' within normal mode)
 
@@ -101,21 +105,39 @@ the author's opinion) superior to grid mode for quickly pinpointing elements.
 For finer movements, a two phase hint mode can be activated by pressing 'X'
 within normal mode.
 
-## Smart Hint Mode ('f' within normal mode)
+## Smart Hint Mode (A-M-f, or 'f' / 'z' within normal mode)
 
 This mode automatically detects interactive UI elements (buttons, links, input
-fields) and generates hints for direct navigation. It uses platform-native
-accessibility APIs (AT-SPI on Linux, Accessibility APIs on macOS, UI Automation
-on Windows) for accurate detection, with OpenCV-based visual detection as a
-fallback for unsupported applications.
+fields, tabs, menu items) in the active window and generates hints for direct
+navigation. It uses platform-native accessibility APIs (AT-SPI on Linux,
+Accessibility APIs on macOS, UI Automation on Windows) for accurate detection,
+with OpenCV-based visual detection as a fallback for unsupported applications.
 
-Smart hint mode provides more precise targeting than regular hint mode by
-focusing only on interactive elements rather than covering the entire screen
-with hints.
+By default (*smart_hint_mode: numeric*), hints use numeric labels and support
+typing text to fuzzy-filter detected elements; set *smart_hint_mode: alphabet*
+for classic letter labels.
 
-*Note:* Requires applications that support accessibility APIs for optimal
-performance. OpenCV fallback provides broader compatibility but may be less
-precise.
+Default smart hint bindings:
+
+- _up_ / _down_ or _C-p_ / _C-n_: highlight the previous or next matching hint
+- _space_: move to the highlighted hint and drop into normal mode
+- _enter_: left-click the highlighted hint and exit
+- _S-enter_: right-click the highlighted hint and exit
+- _A-enter_: middle-click the highlighted hint and exit
+- _C-S-enter_: double-click the highlighted hint and exit
+- _C-enter_: left-click the highlighted hint and immediately re-detect hints
+- _tab_: toggle detection engine between Auto (AT-SPI) and OpenCV
+- _C-r_: re-run element detection
+- _backspace_ / _C-u_: undo one character or clear the current filter input
+
+Set *smart_hint_auto_click: 1* to automatically left-click and exit as soon as
+typing uniquely selects a single hint.
+
+*Note:* On Linux/X11 non-GNOME desktops, setting *ACCESSIBILITY_ENABLED=1*,
+*QT_ACCESSIBILITY=1*, and *QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1* in
+*/etc/environment* enables full AT-SPI trees for GTK, Qt, and Firefox-based
+applications. OpenCV fallback provides broader compatibility for custom-drawn
+and terminal interfaces.
 
 ## History Mode (';' within normal mode)
 
